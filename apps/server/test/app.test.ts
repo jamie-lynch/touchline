@@ -113,3 +113,17 @@ it('keeps matches after a restart', async () => {
     rmSync(dir, { recursive: true })
   }
 })
+
+it('takes graphics on and off air, and times captions out', async () => {
+  const app = await start()
+  const id = await create(app)
+  const air = (payload: object) =>
+    app.inject({ method: 'POST', url: `/api/matches/${id}/air`, payload })
+  expect((await air({ slot: 'bug', on: true })).json()).toMatchObject({ bug: true })
+  const cue = { type: 'name', name: 'Ann Ode', role: 'Commentator' }
+  expect((await air({ slot: 'caption', cue, holdMs: 1000 })).json().caption.cue).toEqual(cue)
+  await expect
+    .poll(async () => (await air({ slot: 'bug', on: true })).json().caption, { timeout: 2000 })
+    .toBeNull()
+  expect((await air({ slot: 'full', cue: { type: 'nonsense' } })).statusCode).toBe(400)
+})

@@ -9,7 +9,7 @@ import {
   sportOf,
   type MatchEvent,
 } from '@touchline/core'
-import { fixtures } from '@touchline/fixtures'
+import { asLive, fixtures } from '@touchline/fixtures'
 
 const { positionals, values } = parseArgs({
   allowPositionals: true,
@@ -56,14 +56,15 @@ let matchId = ''
 if (values.server) {
   const { id: _, ...newMatch } = setup
   matchId = ((await post('/matches', newMatch)) as { id: string }).id
-  console.log(`Watch at ${values.server}/match/${matchId}/operate\n`)
+  console.log(`Watch at ${values.server}/match/${matchId}/operate`)
+  console.log(`Graphics at ${values.server}/match/${matchId}/graphics\n`)
 }
 
 for (const [i, e] of events.entries()) {
   if (values.server) {
     const gap = i ? Date.parse(e.at) - Date.parse(events[i - 1]!.at) : 0
     await new Promise((done) => setTimeout(done, gap / speed))
-    await post(`/matches/${matchId}/events`, { ...e, at: new Date().toISOString() })
+    for (const live of asLive(name, i, new Date())) await post(`/matches/${matchId}/events`, live)
   }
   const text = describe(e)
   if (!text) continue

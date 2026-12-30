@@ -41,6 +41,7 @@ export function Home() {
               </p>
             </div>
             <button onClick={() => go(`/match/${setup.id}/setup`)}>Edit teams</button>
+            <button onClick={() => go(`/match/${setup.id}/graphics`)}>Graphics</button>
             <button className="primary" onClick={() => go(`/match/${setup.id}/operate`)}>
               Operate
             </button>

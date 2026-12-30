@@ -26,6 +26,7 @@ import {
   type Entry,
   type Result,
 } from './entry.ts'
+import { keepKeysFree, typing } from './keys.ts'
 import { go } from './router.ts'
 import { newId, useMatch, useNow } from './useMatch.ts'
 
@@ -43,10 +44,6 @@ export function Operate({ id }: { id: string }) {
     )
   return <Desk client={client} match={match} />
 }
-
-const typing = (t: EventTarget | null) =>
-  t instanceof HTMLElement &&
-  t.closest('input:not([type=checkbox]), select, textarea, dialog') !== null
 
 function Desk({ client, match }: { client: MatchClient; match: Snapshot }) {
   const { setup, state, events } = match
@@ -129,7 +126,7 @@ function Desk({ client, match }: { client: MatchClient; match: Snapshot }) {
 
   const share = possessionShare(
     state,
-    state.clock.running ? readClock(state.clock, new Date()) : undefined,
+    state.clock.running ? readClock(state.clock, client.now()) : undefined,
   )
   const shootout = sport.periods.find((p) => p.id === state.clock.period)?.shootout
   const pad = (k: string, label: string) => (
@@ -139,11 +136,7 @@ function Desk({ client, match }: { client: MatchClient; match: Snapshot }) {
     </button>
   )
   return (
-    <div
-      className="desk"
-      // Clicking a button must not take focus, or Space would press it again.
-      onMouseDown={(e) => !typing(e.target) && e.preventDefault()}
-    >
+    <div className="desk" onMouseDown={keepKeysFree}>
       <Scoreboard match={match} client={client}>
         {steps.map((s, i) => (
           <button key={s.label} className={i === 0 ? 'primary' : ''} onClick={() => step(i)}>
@@ -155,6 +148,7 @@ function Desk({ client, match }: { client: MatchClient; match: Snapshot }) {
       </Scoreboard>
 
       <Lineup
+        client={client}
         team="home"
         match={match}
         entry={entry}
@@ -250,6 +244,7 @@ function Desk({ client, match }: { client: MatchClient; match: Snapshot }) {
         </table>
       </main>
       <Lineup
+        client={client}
         team="away"
         match={match}
         entry={entry}
@@ -280,7 +275,7 @@ function Scoreboard({
 }) {
   const { setup, state } = match
   const sport = sportOf(setup)
-  const now = useNow()
+  const now = useNow(client)
   const reading = readClock(state.clock, now)
   const period = sport.periods.find((p) => p.id === state.clock.period)
   const played = playedMs(sport, state, state.clock.period, reading)
@@ -325,6 +320,9 @@ function Scoreboard({
       <div className="links">
         <button onClick={() => go('/')}>All matches</button>
         <button onClick={() => go(`/match/${setup.id}/setup`)}>Edit teams</button>
+        <a href={`/match/${setup.id}/graphics`} target="_blank" rel="noreferrer">
+          Graphics control
+        </a>
         <span role="status" className={match.waiting || !match.connected ? 'bad' : ''}>
           {status}
         </span>
@@ -416,11 +414,13 @@ function EntryLine({ entry, match, message }: { entry: Entry; match: Snapshot; m
 }
 
 function Lineup({
+  client,
   team,
   match,
   entry,
   onPick,
 }: {
+  client: MatchClient
   team: Team
   match: Snapshot
   entry: Entry
@@ -429,7 +429,7 @@ function Lineup({
   const { setup, state } = match
   const sport = sportOf(setup)
   const { squad, name, colour } = setup.teams[team]
-  const now = useNow()
+  const now = useNow(client)
   const played = playedMs(sport, state, state.clock.period, readClock(state.clock, now))
   const off = activeSuspensions(state, played).filter((s) => s.team === team)
   const active = (entry.step === 'player' || entry.step === 'sub') && entry.team === team

@@ -1,4 +1,10 @@
-import { deriveMatch, type EventBody, type LiveMessage, type MatchEvent } from '@touchline/core'
+import {
+  deriveMatch,
+  offAir,
+  type EventBody,
+  type LiveMessage,
+  type MatchEvent,
+} from '@touchline/core'
 import { fixtures } from '@touchline/fixtures'
 import { describe, expect, it } from 'vitest'
 import { MatchClient, type Socket } from '../src/client.ts'
@@ -158,6 +164,8 @@ describe('squad lists', () => {
 class FakeServer {
   events: MatchEvent[] = []
   mode: 'up' | 'down' | 'loses replies' = 'up'
+  /** How far the server's clock is ahead of the browser's. */
+  ahead = 0
   sockets = new Set<Socket>()
   data = new Map<string, string>()
   storage = {
@@ -183,7 +191,13 @@ class FakeServer {
         queueMicrotask(() => {
           if (this.mode === 'down') return socket.onclose?.()
           this.sockets.add(socket)
-          this.tell(socket, { type: 'sync', setup: fixtures.rugby.setup, events: this.events })
+          this.tell(socket, {
+            type: 'sync',
+            setup: fixtures.rugby.setup,
+            events: this.events,
+            air: offAir,
+            now: new Date(Date.now() + this.ahead).toISOString(),
+          })
         })
         return socket
       },
@@ -270,6 +284,17 @@ describe('saving', () => {
     await expect.poll(() => server.sockets.size).toBe(3)
     await new Promise((done) => setTimeout(done, 30))
     expect(server.sockets.size).toBe(3)
+    c.close()
+  })
+
+  it('stamps entries with the server’s time when this computer’s clock is wrong', async () => {
+    const server = new FakeServer()
+    server.ahead = 90_000
+    const c = server.client()
+    await loaded(c)
+    c.log([start])
+    const stamped = Date.parse(c.snapshot()!.events[0]!.at)
+    expect(Math.abs(stamped - Date.now() - 90_000)).toBeLessThan(1000)
     c.close()
   })
 

@@ -152,10 +152,12 @@ async function run(sport: 'rugby' | 'football') {
     cards: m.cards,
     possession: m.possession.bankedMs,
     onPitch: m.onPitch,
-    timeline: m.timeline.map(({ event: { id: _, seq: _s, matchId: _m, ...event }, score }) => ({
-      ...event,
-      score,
-    })),
+    timeline: m.timeline.map(
+      ({ event: { id: _, seq: _s, matchId: _m, at: _a, ...event }, score }) => ({
+        ...event,
+        score,
+      }),
+    ),
     suspensions: m.suspensions.map(({ eventId: _, ...x }) => x),
     warnings: m.warnings.map((w) => w.code),
   })

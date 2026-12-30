@@ -1,0 +1,209 @@
+import type { Team } from '@touchline/core'
+import type { CSSProperties } from 'react'
+import { textOn, type BugContent, type CaptionContent, type FullContent } from './content.ts'
+import { reveal, type Timing } from './layer.ts'
+
+export const STAGE = { width: 1920, height: 1080 }
+
+export interface StageProps {
+  bug?: { content: BugContent; timing: Timing; changed?: Partial<Record<Team, number>> }
+  caption?: { content: CaptionContent; timing: Timing }
+  full?: { content: FullContent; timing: Timing }
+}
+
+/**
+ * Every graphic, at 1920 by 1080. Nothing here animates by itself: the same props always draw the
+ * same picture, so frames can be exported one at a time.
+ */
+export function Stage({ bug, caption, full }: StageProps) {
+  return (
+    <div className="tl-stage">
+      {bug && <Bug {...bug} />}
+      {caption && <Caption {...caption} />}
+      {full && <Full {...full} />}
+    </div>
+  )
+}
+
+const teams = ['home', 'away'] as const
+const onColour = (colour: string): CSSProperties => ({ background: colour, color: textOn(colour) })
+/** Uncovers from the left. */
+const wipe = (r: number): CSSProperties => ({ clipPath: `inset(0 ${(1 - r) * 100}% 0 0)` })
+const rise = (r: number, px = 40): CSSProperties => ({
+  opacity: r,
+  transform: `translateY(${(1 - r) * px}px)`,
+})
+/** Shrinks long text to fit. chars is how many fit at the full size. */
+const fit = (text: string, size: number, chars: number): CSSProperties => ({
+  fontSize: Math.min(size, Math.floor((size * chars) / Math.max(1, text.length))),
+})
+
+const FLASH_MS = 3000
+
+function Bug({ content, timing, changed }: NonNullable<StageProps['bug']>) {
+  const { home, away } = content.teams
+  const score = (t: Team) => {
+    const age = changed?.[t]
+    return (
+      <span className={age !== undefined && age < FLASH_MS ? 'tl-points tl-new' : 'tl-points'}>
+        {content.teams[t].score}
+      </span>
+    )
+  }
+  return (
+    <div className="tl-bug" style={wipe(reveal(timing))}>
+      <div className="tl-bar">
+        <span className="tl-team" style={onColour(home.colour)}>
+          {home.shortName}
+        </span>
+        {score('home')}
+        {score('away')}
+        <span className="tl-team" style={onColour(away.colour)}>
+          {away.shortName}
+        </span>
+        {(content.clock || content.phase) && (
+          <span className="tl-clock">{content.clock || content.phase}</span>
+        )}
+        {content.added && <span className="tl-added">{content.added}</span>}
+        {content.pens && content.phase !== content.pens && (
+          <span className="tl-added">{content.pens}</span>
+        )}
+      </div>
+      <div className="tl-notes">
+        {teams.map((t) => {
+          const { note, shortName } = content.teams[t]
+          return (
+            note && (
+              <span key={t}>
+                <b>{shortName}</b> {note}
+              </span>
+            )
+          )
+        })}
+      </div>
+    </div>
+  )
+}
+
+function Caption({ content, timing }: NonNullable<StageProps['caption']>) {
+  const top = wipe(reveal(timing))
+  const under = wipe(reveal(timing, 200))
+  if (content.kind === 'sub')
+    return (
+      <div className="tl-caption">
+        <div className="tl-title" style={top}>
+          <i className="tl-on">On</i>
+          <b style={fit(content.on, 64, 30)}>{content.on}</b>
+        </div>
+        <div className="tl-title tl-second" style={under}>
+          <i className="tl-off">Off</i>
+          <b style={fit(content.off, 64, 30)}>{content.off}</b>
+        </div>
+        <div className="tl-detail" style={under}>
+          <span className="tl-chip" style={{ background: content.colour }} />
+          <span>{content.team}</span>
+        </div>
+      </div>
+    )
+  const event = content.kind === 'event' ? content : undefined
+  return (
+    <div className="tl-caption">
+      <div className="tl-title" style={top}>
+        {event && (
+          <i style={onColour(event.colour)} className={event.number ? '' : 'tl-thin'}>
+            {event.number}
+          </i>
+        )}
+        <b style={fit(content.title, 72, 28)}>{content.title}</b>
+      </div>
+      {content.detail && (
+        <div className="tl-detail" style={under}>
+          {event?.card && <span className={`tl-card tl-${event.card}`} />}
+          <span style={fit(content.detail, 38, 56)}>{content.detail}</span>
+          {event?.result && <strong>{event.result}</strong>}
+        </div>
+      )}
+    </div>
+  )
+}
+
+function Full({ content, timing }: NonNullable<StageProps['full']>) {
+  const frame = reveal(timing)
+  const inner = rise(reveal(timing, 200))
+  if (content.kind === 'lineup') {
+    const { team, starters, bench } = content
+    return (
+      <div className="tl-full tl-lineup" style={wipe(frame)}>
+        <header style={onColour(team.colour)}>
+          <b style={fit(team.name, 84, 26)}>{team.name}</b>
+        </header>
+        <div className="tl-body" style={inner}>
+          <ol>
+            {starters.map((p) => (
+              <li key={p.number}>
+                <b>{p.number}</b>
+                <span style={fit(p.name, 42, 17)}>{p.name}</span>
+              </li>
+            ))}
+          </ol>
+          {bench.length > 0 && (
+            <p>
+              <b>Replacements</b> {bench.map((p) => `${p.number} ${p.name}`).join(', ')}
+            </p>
+          )}
+        </div>
+      </div>
+    )
+  }
+  const { home, away } = content.teams
+  return (
+    <div className={`tl-full tl-${content.kind}`} style={wipe(frame)}>
+      <header>
+        <b style={{ ...onColour(home.colour), ...fit(home.name, 76, 15) }}>{home.name}</b>
+        <strong>{home.score}</strong>
+        <em>{content.phase}</em>
+        <strong>{away.score}</strong>
+        <b style={{ ...onColour(away.colour), ...fit(away.name, 76, 15) }}>{away.name}</b>
+      </header>
+      {content.kind === 'score' ? (
+        <div className="tl-body" style={inner}>
+          {content.pens && <p>Penalty shoot-out {content.pens}</p>}
+          {teams.map((t) => (
+            <dl key={t}>
+              {content.teams[t].scorers.map((s) => (
+                <div key={s.label}>
+                  <dt>{s.label}</dt>
+                  {/* Wraps, so it never needs to go below a readable size. */}
+                  <dd style={{ fontSize: s.names.length > 110 ? 28 : 36 }}>{s.names}</dd>
+                </div>
+              ))}
+            </dl>
+          ))}
+        </div>
+      ) : (
+        <div className="tl-body" style={{ ...inner, ...rowSize(content.rows.length) }}>
+          {content.rows.length === 0 && <p>No stats yet</p>}
+          {content.rows.map((r) => (
+            <div key={r.label} className="tl-row">
+              <b>{r.home}</b>
+              <span>{r.label}</span>
+              <b>{r.away}</b>
+              <i>
+                <u
+                  style={{
+                    width: `${r.share * 100}%`,
+                    background: home.colour,
+                  }}
+                />
+                <u style={{ width: `${(1 - r.share) * 100}%`, background: away.colour }} />
+              </i>
+            </div>
+          ))}
+        </div>
+      )}
+    </div>
+  )
+}
+
+/** Up to eight rows at full size, then smaller so that all of them fit. */
+const rowSize = (rows: number): CSSProperties => ({ fontSize: Math.min(38, (38 * 8.4) / rows) })

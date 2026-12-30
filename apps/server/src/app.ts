@@ -2,11 +2,14 @@ import { randomUUID } from 'node:crypto'
 import fastifyStatic from '@fastify/static'
 import websocket from '@fastify/websocket'
 import {
+  airChange,
+  changeAir,
   eventErrors,
   matchEventSchema,
   newMatchSchema,
   sportOf,
   type LiveMessage,
+  type OnAir,
   type UnsavedEvent,
 } from '@touchline/core'
 import Fastify from 'fastify'
@@ -35,7 +38,30 @@ export async function buildApp({ database, webRoot, logger = false }: AppOptions
     for (const socket of listeners.get(matchId) ?? []) socket.send(data)
   }
 
-  app.addHook('onClose', () => store.close())
+  /** Captions with a time limit come off here, so it works even if the control page is closed. */
+  const timers = new Map<string, NodeJS.Timeout>()
+  const setAir = (matchId: string, air: OnAir) => {
+    clearTimeout(timers.get(matchId))
+    timers.delete(matchId)
+    store.setOnAir(matchId, air)
+    broadcast(matchId, { type: 'air', air })
+    if (!air.caption?.until) return
+    const off = () => setAir(matchId, { ...store.onAir(matchId), caption: null })
+    timers.set(matchId, setTimeout(off, Date.parse(air.caption.until) - Date.now()))
+  }
+  /** After a restart the timer is gone, so a caption past its limit is taken off when next read. */
+  const getAir = (matchId: string): OnAir => {
+    const air = store.onAir(matchId)
+    if (!air.caption?.until || timers.has(matchId)) return air
+    if (Date.parse(air.caption.until) > Date.now()) setAir(matchId, air)
+    else setAir(matchId, { ...air, caption: null })
+    return store.onAir(matchId)
+  }
+
+  app.addHook('onClose', () => {
+    for (const t of timers.values()) clearTimeout(t)
+    store.close()
+  })
   await app.register(websocket)
 
   app.get('/api/health', () => ({ ok: true }))
@@ -85,6 +111,17 @@ export async function buildApp({ database, webRoot, logger = false }: AppOptions
     return reply.code(added ? 201 : 200).send(event)
   })
 
+  /** Takes a graphic on or off air. */
+  app.post<MatchRoute>('/api/matches/:id/air', (req, reply) => {
+    const setup = store.setup(req.params.id)
+    if (!setup) return notFound(reply)
+    const parsed = airChange.safeParse(req.body)
+    if (!parsed.success) return reply.code(400).send({ errors: messages(parsed.error) })
+    const air = changeAir(getAir(setup.id), parsed.data, new Date())
+    setAir(setup.id, air)
+    return air
+  })
+
   /** Sends the whole match on connecting, then each change as it happens. */
   app.get<MatchRoute>('/api/matches/:id/live', { websocket: true }, (socket, req) => {
     const setup = store.setup(req.params.id)
@@ -96,7 +133,13 @@ export async function buildApp({ database, webRoot, logger = false }: AppOptions
       if (group.size === 0) listeners.delete(setup.id)
     })
     socket.on('error', () => socket.close())
-    const hello: LiveMessage = { type: 'sync', setup, events: store.events(setup.id) }
+    const hello: LiveMessage = {
+      type: 'sync',
+      setup,
+      events: store.events(setup.id),
+      air: getAir(setup.id),
+      now: new Date().toISOString(),
+    }
     socket.send(JSON.stringify(hello))
   })
 

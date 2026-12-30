@@ -12,6 +12,7 @@
     "@fontsource/barlow-condensed": "^6.0.2",
     "@touchline/core": "0.0.0",
     "@touchline/fixtures": "0.0.0",
+    "@touchline/graphics": "0.0.0",
     "react": "^19.3.1",
     "react-dom": "^19.3.1"
   },

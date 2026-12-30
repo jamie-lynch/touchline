@@ -1,5 +1,11 @@
 import { DatabaseSync } from 'node:sqlite'
-import type { MatchEvent, MatchSetup, UnsavedEvent } from '@touchline/core'
+import {
+  offAir,
+  type MatchEvent,
+  type MatchSetup,
+  type OnAir,
+  type UnsavedEvent,
+} from '@touchline/core'
 
 export interface MatchSummary {
   setup: MatchSetup
@@ -21,6 +27,10 @@ export class Store {
         id TEXT PRIMARY KEY,
         setup TEXT NOT NULL,
         created_at TEXT NOT NULL
+      ) STRICT;
+      CREATE TABLE IF NOT EXISTS on_air (
+        match_id TEXT PRIMARY KEY REFERENCES matches(id),
+        state TEXT NOT NULL
       ) STRICT;
       CREATE TABLE IF NOT EXISTS events (
         match_id TEXT NOT NULL REFERENCES matches(id),
@@ -86,6 +96,20 @@ export class Store {
       .prepare('INSERT INTO events (match_id, seq, id, body) VALUES (?, ?, ?, ?)')
       .run(event.matchId, next, event.id, JSON.stringify(stored))
     return { event: stored, added: true }
+  }
+
+  onAir(matchId: string): OnAir {
+    const row = this.#db.prepare('SELECT state FROM on_air WHERE match_id = ?').get(matchId)
+    return row ? JSON.parse(row.state as string) : offAir
+  }
+
+  setOnAir(matchId: string, air: OnAir) {
+    this.#db
+      .prepare(
+        `INSERT INTO on_air (match_id, state) VALUES (?, ?)
+         ON CONFLICT (match_id) DO UPDATE SET state = excluded.state`,
+      )
+      .run(matchId, JSON.stringify(air))
   }
 
   close() {

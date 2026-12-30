@@ -8,7 +8,7 @@ The full plan is in [docs/plan.html](docs/plan.html). Open it in a browser.
 
 1. **Rules and test matches: done.** Scoring, clock, cards, subs, possession and corrections for both sports.
 2. **Server and operating screen: done.** Match setup, keyboard logging, corrections, offline queue, Docker.
-3. Live graphics
+3. **Live graphics: done.** Score bug, captions, full-screen graphics, a control page, and a transparent output for OBS.
 4. Review and clip list
 5. Stills and video
 6. Match report
@@ -41,11 +41,19 @@ Press a team (`F` home, `J` away), then an action, then a shirt number and `Ente
 
 If the connection drops, keep going. Entries wait in the browser and are sent when it returns.
 
+## Graphics
+
+Open a match's **Graphics** page to choose what goes on air. New scores, cards and substitutions line up in the preview by themselves, but only the score bug changes without someone pressing take.
+
+`Enter` takes the preview on air, `Esc` clears it, and `B` switches the score bug.
+
+In OBS, add a browser source at 1920 by 1080 with the output address shown on that page. Add `?background=pitch` to the address to see the graphics over a drawn pitch instead.
+
 ## Test it
 
 ```sh
 npm test
-npm run e2e                  # log both scripted matches by keyboard, saving screenshots/
+npm run e2e                  # run both scripted matches through the real screens, saving screenshots/
 npm run replay -- rugby      # print a scripted match and its final stats
 npm run replay -- football --server http://localhost:8080 --speed 60   # play it in live
 ```
@@ -55,6 +63,7 @@ npm run replay -- football --server http://localhost:8080 --speed 60   # play it
 ## Layout
 
 - `packages/core`: the rules. Sport settings, event types, and the function that turns a log into a match.
+- `packages/graphics`: the broadcast graphics, drawn at 1920 by 1080.
 - `packages/fixtures`: two scripted matches, with made-up teams, used by tests and replays.
 - `apps/server`: stores the log in SQLite and pushes changes to every open screen.
 - `apps/web`: the screens.

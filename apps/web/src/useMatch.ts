@@ -1,17 +1,18 @@
 import { useEffect, useState, useSyncExternalStore } from 'react'
 import { MatchClient, type Socket } from './client.ts'
 
-const make = (matchId: string) =>
+const make = (matchId: string, watching: boolean) =>
   new MatchClient({
     matchId,
     fetch: (url, init) => fetch(url, init),
     openSocket: (path) =>
       new WebSocket(`${location.origin.replace(/^http/, 'ws')}${path}`) as unknown as Socket,
-    storage: localStorage,
+    storage: watching ? undefined : localStorage,
   })
 
-export function useMatch(matchId: string) {
-  const [client] = useState(() => make(matchId))
+/** Screens that never log anything pass watching, which keeps them out of the unsent queue. */
+export function useMatch(matchId: string, watching = false) {
+  const [client] = useState(() => make(matchId, watching))
   useEffect(() => {
     client.open()
     return () => client.close()
@@ -20,12 +21,12 @@ export function useMatch(matchId: string) {
 }
 
 /** The time, refreshed often enough for a clock that shows seconds. */
-export function useNow(): Date {
-  const [now, setNow] = useState(() => new Date())
+export function useNow(client: MatchClient): Date {
+  const [now, setNow] = useState(client.now)
   useEffect(() => {
-    const t = setInterval(() => setNow(new Date()), 200)
+    const t = setInterval(() => setNow(client.now()), 200)
     return () => clearInterval(t)
-  }, [])
+  }, [client])
   return now
 }
 

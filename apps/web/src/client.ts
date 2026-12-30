@@ -1,10 +1,12 @@
 import {
   deriveMatch,
+  offAir,
   readClock,
   type LiveMessage,
   type MatchEvent,
   type MatchSetup,
   type MatchState,
+  type OnAir,
   type UnsavedEvent,
 } from '@touchline/core'
 import type { Draft } from './entry.ts'
@@ -14,6 +16,7 @@ export interface Snapshot {
   /** Saved events, then those still waiting, in order. */
   events: MatchEvent[]
   state: MatchState
+  air: OnAir
   waiting: number
   connected: boolean
   /** Entries the server refused, which should never happen but must not vanish silently. */
@@ -30,9 +33,9 @@ export interface ClientOptions {
   matchId: string
   fetch: (url: string, init: RequestInit) => Promise<Response>
   openSocket: (path: string) => Socket
-  /** Unsent entries are kept here, so they survive a reload. */
-  storage: Pick<Storage, 'getItem' | 'setItem' | 'removeItem' | 'key' | 'length'>
-  now?: () => Date
+  /** Unsent entries are kept here, so they survive a reload. Leave out for screens that only watch. */
+  storage?: Pick<Storage, 'getItem' | 'setItem' | 'removeItem' | 'key' | 'length'>
+  localTime?: () => Date
   retryMs?: number
 }
 
@@ -46,7 +49,7 @@ interface Waiting {
  * in order until the server confirms them.
  */
 export class MatchClient {
-  #o: Required<ClientOptions>
+  #o: Required<Omit<ClientOptions, 'storage'>> & Pick<ClientOptions, 'storage'>
   #setup: MatchSetup | undefined
   #saved = new Map<string, MatchEvent>()
   #waiting: Waiting[]
@@ -56,11 +59,14 @@ export class MatchClient {
   #subscribers = new Set<() => void>()
   #socket: Socket | undefined
   #timers = new Set<ReturnType<typeof setTimeout>>()
+  #air = offAir
+  /** How far this computer's clock is behind the server's. */
+  #offset = 0
   #sending = false
   #open = false
 
   constructor(options: ClientOptions) {
-    this.#o = { now: () => new Date(), retryMs: 1000, ...options }
+    this.#o = { localTime: () => new Date(), retryMs: 1000, ...options }
     this.#waiting = this.#load()
   }
 
@@ -88,10 +94,13 @@ export class MatchClient {
   /** undefined until the match has loaded. */
   snapshot = (): Snapshot | undefined => this.#snapshot
 
+  /** The time by the server's clock, so screens on different computers show the same match clock. */
+  now = (): Date => new Date(this.#o.localTime().getTime() + this.#offset)
+
   log(drafts: Draft[]) {
     for (const { id, body, at } of drafts) {
       if (!this.#snapshot) return
-      const now = this.#o.now()
+      const now = this.now()
       const { clock } = this.#snapshot.state
       const event = {
         ...body,
@@ -105,7 +114,7 @@ export class MatchClient {
       const item = { order, event }
       this.#waiting.push(item)
       // One key per entry, so two tabs can't overwrite each other's queue.
-      this.#o.storage.setItem(this.#prefix + id, JSON.stringify(item))
+      this.#o.storage?.setItem(this.#prefix + id, JSON.stringify(item))
       this.#changed()
     }
     void this.#send()
@@ -118,6 +127,7 @@ export class MatchClient {
   #load(): Waiting[] {
     const { storage } = this.#o
     const found: Waiting[] = []
+    if (!storage) return found
     for (let i = 0; i < storage.length; i++) {
       const key = storage.key(i)!
       if (key.startsWith(this.#prefix)) found.push(JSON.parse(storage.getItem(key)!))
@@ -127,7 +137,7 @@ export class MatchClient {
 
   #settle(id: string) {
     this.#waiting = this.#waiting.filter((w) => w.event.id !== id)
-    this.#o.storage.removeItem(this.#prefix + id)
+    this.#o.storage?.removeItem(this.#prefix + id)
   }
 
   #receive(event: MatchEvent) {
@@ -145,6 +155,7 @@ export class MatchClient {
         setup: this.#setup,
         events,
         state: deriveMatch(this.#setup, events),
+        air: this.#air,
         waiting: waiting.length,
         connected: this.#connected,
         refused: this.#refused,
@@ -167,8 +178,13 @@ export class MatchClient {
     socket.onmessage = ({ data }) => {
       const message = JSON.parse(data) as LiveMessage
       if (message.type === 'event') this.#receive(message.event)
+      else if (message.type === 'air') this.#air = message.air
       else this.#setup = message.setup
       if (message.type === 'sync') {
+        this.#air = message.air
+        const behind = Date.parse(message.now) - this.#o.localTime().getTime()
+        // Small differences are only the time the message took to arrive.
+        this.#offset = Math.abs(behind) > 500 ? behind : 0
         this.#connected = true
         for (const e of message.events) this.#receive(e)
       }
