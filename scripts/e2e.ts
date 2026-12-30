@@ -69,6 +69,7 @@ async function run(sport: 'rugby' | 'football') {
     const team = 'team' in e && e.team === 'away' ? 'j' : 'f'
     if (sport === 'football' && i === 9) {
       // Drop the connection for six events, which make nine entries with the players' names.
+      await page.getByText('All saved').waitFor()
       await page.route('**/events', (r: { abort(): void }) => r.abort())
     }
     switch (e.type) {
