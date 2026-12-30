@@ -83,4 +83,11 @@ export type EventOf<T extends EventType> = Extract<MatchEvent, { type: T }>
 export type FactEvent = Exclude<MatchEvent, { type: 'amend' | 'void' }>
 export type Team = z.infer<typeof team>
 
+type DistributiveOmit<T, K extends PropertyKey> = T extends unknown ? Omit<T, K> : never
+type Stamp = 'id' | 'matchId' | 'seq' | 'at' | 'period' | 'clockMs'
+/** What happened, before it is stamped with when. */
+export type EventBody = DistributiveOmit<MatchEvent, Stamp>
+/** An event on its way to the server, which assigns seq. */
+export type UnsavedEvent = DistributiveOmit<MatchEvent, 'seq'>
+
 export const opponent = (t: Team): Team => (t === 'home' ? 'away' : 'home')

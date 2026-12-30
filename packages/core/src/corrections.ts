@@ -1,4 +1,5 @@
 import { matchEventSchema, type FactEvent, type MatchEvent } from './events.ts'
+import { formatClock } from './format.ts'
 import type { Sport } from './sports.ts'
 
 export interface Issue {
@@ -18,6 +19,8 @@ export function eventErrors(sport: Sport, event: MatchEvent): string[] {
   if (event.period === null && needsPeriod) errors.push(`A ${event.type} event needs a period`)
   if (period && event.clockMs < period.startMs)
     errors.push(`Clock reading is before the start of the ${period.label.toLowerCase()}`)
+  if (event.type === 'clockSet' && period && event.toMs < period.startMs)
+    errors.push(`${period.label} starts at ${formatClock(period.startMs)}`)
   if (event.type === 'score' && !Object.hasOwn(sport.scores, event.kind))
     errors.push(`${sport.name} has no score called "${event.kind}"`)
   if (event.type === 'tally' && !Object.hasOwn(sport.tallies, event.stat))
@@ -92,8 +95,20 @@ export function applyCorrections(sport: Sport, events: readonly MatchEvent[]) {
   return { facts: facts.reverse(), voided, issues }
 }
 
-/** The entry Ctrl+Z should void: the newest one still standing, amendments included. */
-export function undoTarget(sport: Sport, events: readonly MatchEvent[]): MatchEvent | undefined {
+/**
+ * The entry Ctrl+Z should void: the newest one still standing. Amendments are skipped, because
+ * naming a scorer is part of logging the score, not something to undo on its own.
+ */
+export function undoTarget(sport: Sport, events: readonly MatchEvent[]): FactEvent | undefined {
+  return applyCorrections(sport, events).facts.at(-1)
+}
+
+/** The void to cancel in order to bring back an entry, if it is voided. */
+export function voidOf(
+  sport: Sport,
+  events: readonly MatchEvent[],
+  id: string,
+): MatchEvent | undefined {
   const { voided } = applyCorrections(sport, events)
-  return inOrder(events).findLast((e) => e.type !== 'void' && !voided.has(e.id))
+  return inOrder(events).findLast((e) => e.type === 'void' && e.target === id && !voided.has(e.id))
 }

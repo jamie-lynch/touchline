@@ -10,3 +10,6 @@ Plan: `docs/plan.html`. Progress: `README.md`.
 - `clockMs` is the displayed clock, so it restarts at 40:00 or 45:00 after half-time. Use `playedMs` for durations that can cross a break.
 - Warnings never block the operator. Only `eventErrors` can reject an event.
 - TypeScript runs directly in Node, so no enums or parameter properties, and imports include `.ts`.
+- `./scripts/up.sh` builds and starts it in Docker, including in a cloud session. Then `npm run e2e` checks both matches through the real screens. Run it after changing `apps/`.
+- Keyboard logic is in `apps/web/src/entry.ts` and saving in `apps/web/src/client.ts`. Both are free of React, so test them directly.
+- On the operating screen, nothing but a text field or dialog may keep focus, or match keys stop working.

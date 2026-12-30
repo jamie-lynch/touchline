@@ -7,6 +7,8 @@ export type PerTeam<T> = Record<Team, T>
 
 export interface ClockState {
   period: string | null
+  /** False before kick-off, between periods and after full time. */
+  open: boolean
   running: boolean
   /** Reading at `since` if running, otherwise the current reading. */
   readingMs: number
@@ -60,7 +62,7 @@ export function deriveMatch(setup: MatchSetup, events: readonly MatchEvent[]): M
   const sport = sportOf(setup)
   const { facts, voided, issues } = applyCorrections(sport, events)
   const state: MatchState = {
-    clock: { period: null, running: false, readingMs: 0, since: null },
+    clock: { period: null, open: false, running: false, readingMs: 0, since: null },
     score: both(() => 0),
     stats: [],
     cards: both(() => ({ yellow: 0, red: 0 })),
@@ -107,12 +109,14 @@ function runClock(sport: Sport, facts: FactEvent[], state: MatchState) {
       case 'period':
         if (e.action === 'start') {
           clock.period = e.period
+          clock.open = true
           clock.running = !period?.shootout
           clock.readingMs = e.clockMs
           clock.since = clock.running ? e.at : null
           if (period?.shootout) state.shootout ??= both(() => ({ scored: 0, taken: 0 }))
         } else {
           stop(clock, e.clockMs)
+          clock.open = false
           bank(e.clockMs)
         }
         // Nobody has the ball until the operator says so.
@@ -136,6 +140,7 @@ function runClock(sport: Sport, facts: FactEvent[], state: MatchState) {
         break
       case 'fullTime':
         stop(clock, e.clockMs)
+        clock.open = false
         bank(e.clockMs)
         possession.team = null
         state.finished = true

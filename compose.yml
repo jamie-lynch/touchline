@@ -1,0 +1,11 @@
+services:
+  app:
+    build: .
+    # There is no login, so it only answers this computer.
+    ports: ['127.0.0.1:8080:8080']
+    volumes: ['data:/data']
+    init: true
+    restart: unless-stopped
+
+volumes:
+  data:

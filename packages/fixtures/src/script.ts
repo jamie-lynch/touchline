@@ -1,14 +1,12 @@
 import {
   sportOf,
+  type EventBody,
   type MatchEvent,
   type MatchSetup,
   type Player,
   type Team,
   type TeamSheet,
 } from '@touchline/core'
-
-type DistributiveOmit<T, K extends PropertyKey> = T extends unknown ? Omit<T, K> : never
-type Entry = DistributiveOmit<MatchEvent, 'id' | 'matchId' | 'seq' | 'at' | 'period' | 'clockMs'>
 
 /** Reads "23:42" as milliseconds. */
 export const mmss = (text: string): number => {
@@ -46,7 +44,7 @@ export class MatchScript {
     return this.at(clock, { type: 'period', action: 'end' })
   }
 
-  at(clock: string, ...entries: Entry[]): this {
+  at(clock: string, ...entries: EventBody[]): this {
     const next = mmss(clock)
     if (next < this.#clock) throw new Error(`Script goes backwards at ${clock}`)
     this.#wall += next - this.#clock
@@ -56,7 +54,7 @@ export class MatchScript {
   }
 
   /** Clock stops, real time passes, clock restarts. */
-  stoppage(clock: string, seconds: number, ...during: Entry[]): this {
+  stoppage(clock: string, seconds: number, ...during: EventBody[]): this {
     this.at(clock, { type: 'clock', action: 'stop' }, ...during)
     return this.wait(seconds).at(clock, { type: 'clock', action: 'start' })
   }
@@ -80,7 +78,7 @@ export class MatchScript {
     return found.id
   }
 
-  #push(entry: Entry) {
+  #push(entry: EventBody) {
     const seq = this.events.length + 1
     this.events.push({
       ...entry,
@@ -94,22 +92,27 @@ export class MatchScript {
   }
 }
 
-export const score = (team: Team, kind: string, player?: number): Entry => ({
+export const score = (team: Team, kind: string, player?: number): EventBody => ({
   type: 'score',
   team,
   kind,
   ...(player === undefined ? {} : { player }),
 })
-export const card = (team: Team, kind: 'yellow' | 'red', player?: number): Entry => ({
+export const card = (team: Team, kind: 'yellow' | 'red', player?: number): EventBody => ({
   type: 'card',
   team,
   kind,
   ...(player === undefined ? {} : { player }),
 })
-export const sub = (team: Team, off: number, on: number): Entry => ({ type: 'sub', team, off, on })
-export const tally = (team: Team, stat: string): Entry => ({ type: 'tally', team, stat })
-export const ball = (team: Team | null): Entry => ({ type: 'possession', team })
-export const kick = (team: Team, player: number, scored: boolean): Entry => ({
+export const sub = (team: Team, off: number, on: number): EventBody => ({
+  type: 'sub',
+  team,
+  off,
+  on,
+})
+export const tally = (team: Team, stat: string): EventBody => ({ type: 'tally', team, stat })
+export const ball = (team: Team | null): EventBody => ({ type: 'possession', team })
+export const kick = (team: Team, player: number, scored: boolean): EventBody => ({
   type: 'shootout',
   team,
   player,

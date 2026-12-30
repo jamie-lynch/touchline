@@ -11,6 +11,7 @@ import {
   readClock,
   sports,
   undoTarget,
+  voidOf,
   type MatchEvent,
 } from '../src/index.ts'
 
@@ -77,6 +78,19 @@ describe('corrections', () => {
     expect(undoTarget(sports.rugby, m.events)).toBe(conversion)
     m.at('5:01', { type: 'void', target: conversion!.id })
     expect(undoTarget(sports.rugby, m.events)).toBe(tryEvent)
+  })
+
+  it('undo removes a score whole, even if its scorer was added afterwards', () => {
+    const m = play().at('5:00', score('home', 'try')).amend('5:03', isScore, { player: 14 })
+    expect(undoTarget(sports.rugby, m.events)).toMatchObject({ id: m.events[1]!.id, player: 14 })
+  })
+
+  it('finds the void that is holding an entry down', () => {
+    const m = play().at('5:00', score('home', 'try')).void('5:10', isScore)
+    const id = m.events[1]!.id
+    expect(voidOf(sports.rugby, m.events, id)).toBe(m.events[2])
+    m.void('5:20', (e) => e.type === 'void')
+    expect(voidOf(sports.rugby, m.events, id)).toBeUndefined()
   })
 
   it('undoing an amendment restores the original', () => {

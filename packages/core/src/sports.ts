@@ -35,6 +35,7 @@ export interface Sport {
   stats: { id: string; label: string; counts: string[] }[]
   cardKeys: { yellow: string; red: string }
   subKey: string
+  shootoutKeys?: { scored: string; missed: string }
   defaults: MatchSettings
 }
 
@@ -139,6 +140,7 @@ const football: Sport = {
   ],
   cardKeys: { yellow: 'Y', red: 'R' },
   subKey: 'S',
+  shootoutKeys: { scored: 'G', missed: 'X' },
   defaults: { maxSubs: 5, sinBinMs: null },
 }
 

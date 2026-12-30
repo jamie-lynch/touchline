@@ -1,0 +1,94 @@
+import { DatabaseSync } from 'node:sqlite'
+import type { MatchEvent, MatchSetup, UnsavedEvent } from '@touchline/core'
+
+export interface MatchSummary {
+  setup: MatchSetup
+  createdAt: string
+  entries: number
+}
+
+/** Matches and their logs. Events are only ever added. */
+export class Store {
+  #db: DatabaseSync
+
+  constructor(path: string) {
+    this.#db = new DatabaseSync(path)
+    this.#db.exec(`
+      PRAGMA journal_mode = WAL;
+      PRAGMA synchronous = FULL;
+      PRAGMA foreign_keys = ON;
+      CREATE TABLE IF NOT EXISTS matches (
+        id TEXT PRIMARY KEY,
+        setup TEXT NOT NULL,
+        created_at TEXT NOT NULL
+      ) STRICT;
+      CREATE TABLE IF NOT EXISTS events (
+        match_id TEXT NOT NULL REFERENCES matches(id),
+        seq INTEGER NOT NULL,
+        id TEXT NOT NULL,
+        body TEXT NOT NULL,
+        PRIMARY KEY (match_id, seq),
+        UNIQUE (match_id, id)
+      ) STRICT;
+    `)
+  }
+
+  list(): MatchSummary[] {
+    return this.#db
+      .prepare(
+        `SELECT setup, created_at, (SELECT count(*) FROM events WHERE match_id = matches.id) AS entries
+         FROM matches ORDER BY created_at DESC, rowid DESC`,
+      )
+      .all()
+      .map((r) => ({
+        setup: JSON.parse(r.setup as string),
+        createdAt: r.created_at as string,
+        entries: r.entries as number,
+      }))
+  }
+
+  setup(id: string): MatchSetup | undefined {
+    const row = this.#db.prepare('SELECT setup FROM matches WHERE id = ?').get(id)
+    return row && JSON.parse(row.setup as string)
+  }
+
+  create(setup: MatchSetup) {
+    this.#db
+      .prepare('INSERT INTO matches (id, setup, created_at) VALUES (?, ?, ?)')
+      .run(setup.id, JSON.stringify(setup), new Date().toISOString())
+  }
+
+  update(setup: MatchSetup) {
+    this.#db
+      .prepare('UPDATE matches SET setup = ? WHERE id = ?')
+      .run(JSON.stringify(setup), setup.id)
+  }
+
+  events(matchId: string): MatchEvent[] {
+    return this.#db
+      .prepare('SELECT body FROM events WHERE match_id = ? ORDER BY seq')
+      .all(matchId)
+      .map((r) => JSON.parse(r.body as string))
+  }
+
+  /** Adds an event, or returns the stored copy if this one was sent before. */
+  append(event: UnsavedEvent): { event: MatchEvent; added: boolean } {
+    // One process with a synchronous driver, so nothing can slip in between these statements.
+    const earlier = this.#db
+      .prepare('SELECT body FROM events WHERE match_id = ? AND id = ?')
+      .get(event.matchId, event.id)
+    if (earlier) return { event: JSON.parse(earlier.body as string), added: false }
+    const { next } = this.#db
+      .prepare('SELECT coalesce(max(seq), 0) + 1 AS next FROM events WHERE match_id = ?')
+      .get(event.matchId) as { next: number }
+    const stored = { ...event, seq: next } as MatchEvent
+    this.#db
+      .prepare('INSERT INTO events (match_id, seq, id, body) VALUES (?, ?, ?, ?)')
+      .run(event.matchId, next, event.id, JSON.stringify(stored))
+    return { event: stored, added: true }
+  }
+
+  close() {
+    this.#db.close()
+  }
+}
