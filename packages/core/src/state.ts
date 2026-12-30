@@ -1,0 +1,324 @@
+import { applyCorrections, type Issue } from './corrections.ts'
+import { opponent, type EventOf, type FactEvent, type MatchEvent, type Team } from './events.ts'
+import { settingsOf, sportOf, type MatchSetup } from './match.ts'
+import type { Sport } from './sports.ts'
+
+export type PerTeam<T> = Record<Team, T>
+
+export interface ClockState {
+  period: string | null
+  running: boolean
+  /** Reading at `since` if running, otherwise the current reading. */
+  readingMs: number
+  since: string | null
+}
+
+export interface Suspension {
+  eventId: string
+  team: Team
+  player?: number
+  /** Playing time, not clock reading, so a sin bin carries over half-time correctly. */
+  fromPlayedMs: number
+  /** null means sent off. */
+  untilPlayedMs: number | null
+}
+
+export interface TimelineEntry {
+  event: EventOf<'score' | 'card' | 'sub'>
+  /** Score straight after this entry. */
+  score: PerTeam<number>
+  /** A yellow that was the player's second, so counts as a red. */
+  secondYellow?: boolean
+}
+
+export interface MatchState {
+  clock: ClockState
+  score: PerTeam<number>
+  stats: { id: string; label: string; values: PerTeam<number> }[]
+  cards: PerTeam<{ yellow: number; red: number }>
+  /** Possession time banked so far, and who holds the ball now. */
+  possession: { bankedMs: PerTeam<number>; team: Team | null; sinceMs: number }
+  shootout: PerTeam<{ scored: number; taken: number }> | null
+  onPitch: PerTeam<number[]>
+  suspensions: Suspension[]
+  timeline: TimelineEntry[]
+  highlights: EventOf<'highlight'>[]
+  finished: boolean
+  /** null while in play. */
+  winner: Team | 'draw' | null
+  /** Actual length of each period that has started, including added time. */
+  periodLengths: Record<string, number>
+  voided: Set<string>
+  /** Things worth the operator's attention. They never stop an entry from counting. */
+  warnings: Issue[]
+}
+
+const both = <T>(make: (t: Team) => T): PerTeam<T> => ({ home: make('home'), away: make('away') })
+
+/** Rebuilds the whole match from its log. Pure, and indifferent to the order events arrive in. */
+export function deriveMatch(setup: MatchSetup, events: readonly MatchEvent[]): MatchState {
+  const sport = sportOf(setup)
+  const { facts, voided, issues } = applyCorrections(sport, events)
+  const state: MatchState = {
+    clock: { period: null, running: false, readingMs: 0, since: null },
+    score: both(() => 0),
+    stats: [],
+    cards: both(() => ({ yellow: 0, red: 0 })),
+    possession: { bankedMs: both(() => 0), team: null, sinceMs: 0 },
+    shootout: null,
+    onPitch: both((t) => [...setup.teams[t].starters]),
+    suspensions: [],
+    timeline: [],
+    highlights: [],
+    finished: false,
+    winner: null,
+    periodLengths: {},
+    voided,
+    warnings: issues,
+  }
+  runClock(sport, facts, state)
+  tellStory(setup, sport, facts, state)
+
+  if (state.finished) {
+    const { home, away } = state.score
+    const s = state.shootout
+    const margin = home - away || (s ? s.home.scored - s.away.scored : 0)
+    state.winner = margin > 0 ? 'home' : margin < 0 ? 'away' : 'draw'
+  }
+  return state
+}
+
+/** Clock, periods and possession follow the order things were pressed. */
+function runClock(sport: Sport, facts: FactEvent[], state: MatchState) {
+  const { clock, possession } = state
+  const bank = (uptoMs: number) => {
+    if (possession.team)
+      possession.bankedMs[possession.team] += Math.max(0, uptoMs - possession.sinceMs)
+    possession.sinceMs = uptoMs
+  }
+  for (const e of facts) {
+    const period = sport.periods.find((p) => p.id === e.period)
+    if (period)
+      state.periodLengths[period.id] = Math.max(
+        state.periodLengths[period.id] ?? 0,
+        e.clockMs - period.startMs,
+      )
+    switch (e.type) {
+      case 'period':
+        if (e.action === 'start') {
+          clock.period = e.period
+          clock.running = !period?.shootout
+          clock.readingMs = e.clockMs
+          clock.since = clock.running ? e.at : null
+          if (period?.shootout) state.shootout ??= both(() => ({ scored: 0, taken: 0 }))
+        } else {
+          stop(clock, e.clockMs)
+          bank(e.clockMs)
+        }
+        // Nobody has the ball until the operator says so.
+        possession.team = null
+        possession.sinceMs = e.clockMs
+        break
+      case 'clock':
+        if (e.action === 'stop') stop(clock, e.clockMs)
+        else Object.assign(clock, { running: true, readingMs: e.clockMs, since: e.at })
+        break
+      case 'clockSet':
+        bank(e.clockMs)
+        possession.sinceMs = e.toMs
+        clock.readingMs = e.toMs
+        if (clock.running) clock.since = e.at
+        if (period) state.periodLengths[period.id] = Math.max(0, e.toMs - period.startMs)
+        break
+      case 'possession':
+        bank(e.clockMs)
+        possession.team = e.team
+        break
+      case 'fullTime':
+        stop(clock, e.clockMs)
+        bank(e.clockMs)
+        possession.team = null
+        state.finished = true
+        break
+    }
+  }
+}
+
+function stop(clock: ClockState, readingMs: number) {
+  Object.assign(clock, { running: false, readingMs, since: null })
+}
+
+/** Everything else follows match time, so an entry added late lands where it happened. */
+function tellStory(setup: MatchSetup, sport: Sport, facts: FactEvent[], state: MatchState) {
+  const { maxSubs, sinBinMs } = settingsOf(setup)
+  const periodIndex = (id: string | null) => sport.periods.findIndex((p) => p.id === id)
+  const story = facts.toSorted(
+    (a, b) =>
+      periodIndex(a.period) - periodIndex(b.period) || a.clockMs - b.clockMs || a.seq - b.seq,
+  )
+  const counts = new Map<string, PerTeam<number>>()
+  const count = (what: string, t: Team) => {
+    if (!counts.has(what))
+      counts.set(
+        what,
+        both(() => 0),
+      )
+    counts.get(what)![t]++
+  }
+  const subs = both(() => 0)
+  const warn = (e: FactEvent, code: string, message: string) =>
+    state.warnings.push({ eventId: e.id, code, message })
+  const label = (t: Team, n: number) => `${setup.teams[t].shortName} ${n}`
+
+  const checkPlaying = (e: FactEvent, t: Team, n: number | undefined) => {
+    if (n === undefined) return
+    if (!setup.teams[t].squad.some((p) => p.number === n))
+      warn(e, 'not-in-squad', `${label(t, n)} is not in the squad`)
+    else if (!state.onPitch[t].includes(n))
+      warn(e, 'not-on-pitch', `${label(t, n)} is not on the pitch`)
+    else if (
+      activeSuspensions(state, playedMs(sport, state, e.period, e.clockMs)).some(
+        (s) => s.team === t && s.player === n,
+      )
+    )
+      warn(e, 'suspended', `${label(t, n)} is sent off or in the sin bin`)
+  }
+
+  for (const e of story) {
+    const entry = (extra?: Partial<TimelineEntry>) =>
+      state.timeline.push({
+        event: e as TimelineEntry['event'],
+        score: { ...state.score },
+        ...extra,
+      })
+    switch (e.type) {
+      case 'score': {
+        const kind = sport.scores[e.kind]
+        if (!kind) {
+          warn(e, 'unknown-kind', `Unknown score "${e.kind}"`)
+          break
+        }
+        checkPlaying(e, e.team, e.player)
+        state.score[kind.creditsOpponent ? opponent(e.team) : e.team] += kind.points
+        count(e.kind, e.team)
+        if (kind.follows) {
+          const first = sport.scores[kind.follows]!.label.toLowerCase()
+          if (counts.get(e.kind)![e.team] > (counts.get(kind.follows)?.[e.team] ?? 0))
+            warn(e, 'nothing-to-follow', `${kind.label} without a ${first} to go with it`)
+        }
+        entry()
+        break
+      }
+      case 'card': {
+        checkPlaying(e, e.team, e.player)
+        const earlier =
+          e.kind === 'yellow' &&
+          e.player !== undefined &&
+          state.timeline.some(
+            ({ event: p }) =>
+              p.type === 'card' &&
+              p.kind === 'yellow' &&
+              p.team === e.team &&
+              p.player === e.player,
+          )
+        const sentOff = e.kind === 'red' || earlier
+        state.cards[e.team][sentOff ? 'red' : 'yellow']++
+        if (sentOff || sinBinMs !== null) {
+          const from = playedMs(sport, state, e.period, e.clockMs)
+          state.suspensions.push({
+            eventId: e.id,
+            team: e.team,
+            player: e.player,
+            fromPlayedMs: from,
+            untilPlayedMs: sentOff ? null : from + sinBinMs!,
+          })
+        }
+        entry(earlier ? { secondYellow: true } : {})
+        break
+      }
+      case 'sub': {
+        checkPlaying(e, e.team, e.off)
+        if (!setup.teams[e.team].squad.some((p) => p.number === e.on))
+          warn(e, 'not-in-squad', `${label(e.team, e.on)} is not in the squad`)
+        else if (state.onPitch[e.team].includes(e.on))
+          warn(e, 'already-on', `${label(e.team, e.on)} is already on the pitch`)
+        if (++subs[e.team] > maxSubs)
+          warn(e, 'too-many-subs', `${setup.teams[e.team].shortName} have used all ${maxSubs} subs`)
+        state.onPitch[e.team] = state.onPitch[e.team]
+          .filter((n) => n !== e.off && n !== e.on)
+          .concat(e.on)
+        entry()
+        break
+      }
+      case 'tally':
+        count(e.stat, e.team)
+        break
+      case 'shootout': {
+        state.shootout ??= both(() => ({ scored: 0, taken: 0 }))
+        state.shootout[e.team].taken++
+        if (e.scored) state.shootout[e.team].scored++
+        break
+      }
+      case 'highlight':
+        state.highlights.push(e)
+        break
+    }
+  }
+  state.stats = sport.stats.map((s) => ({
+    id: s.id,
+    label: s.label,
+    values: both((t) => s.counts.reduce((n, what) => n + (counts.get(what)?.[t] ?? 0), 0)),
+  }))
+}
+
+/** Playing time so far at a clock reading, counting the added time of earlier periods. */
+export function playedMs(
+  sport: Sport,
+  state: Pick<MatchState, 'periodLengths'>,
+  period: string | null,
+  clockMs: number,
+): number {
+  const index = sport.periods.findIndex((p) => p.id === period)
+  if (index < 0) return 0
+  const before = sport.periods
+    .slice(0, index)
+    .reduce((sum, p) => sum + (state.periodLengths[p.id] ?? 0), 0)
+  return before + Math.max(0, clockMs - sport.periods[index]!.startMs)
+}
+
+/** The match clock at a moment in real time. */
+export function readClock(clock: ClockState, now: Date): number {
+  if (!clock.running || !clock.since) return clock.readingMs
+  return clock.readingMs + Math.max(0, now.getTime() - Date.parse(clock.since))
+}
+
+/** Who is off the pitch at a point in playing time. */
+export const activeSuspensions = (
+  state: Pick<MatchState, 'suspensions'>,
+  played: number,
+): Suspension[] =>
+  state.suspensions.filter(
+    (s) => s.fromPlayedMs <= played && (s.untilPlayedMs === null || played < s.untilPlayedMs),
+  )
+
+/** Players a side has on the pitch, allowing for red cards and the sin bin. */
+export function playerCount(sport: Sport, state: MatchState, team: Team, played: number): number {
+  // A player sent off while in the sin bin appears twice but leaves only one gap.
+  const missing = new Set(
+    activeSuspensions(state, played)
+      .filter((s) => s.team === team)
+      .map((s) => s.player ?? s.eventId),
+  )
+  return sport.playersPerSide - missing.size
+}
+
+/** Possession as whole percentages adding to 100, or null before anyone has had the ball. */
+export function possessionShare(state: MatchState, clockMs?: number): PerTeam<number> | null {
+  const { bankedMs, team, sinceMs } = state.possession
+  const ms = { ...bankedMs }
+  if (team && clockMs !== undefined) ms[team] += Math.max(0, clockMs - sinceMs)
+  const total = ms.home + ms.away
+  if (total === 0) return null
+  const home = Math.round((ms.home / total) * 100)
+  return { home, away: 100 - home }
+}
