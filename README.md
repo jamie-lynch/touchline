@@ -15,7 +15,7 @@ The full plan is in [docs/plan.html](docs/plan.html). Open it in a browser.
 3. **Live graphics: done.** Score bug, captions, full-screen graphics, a control page, and a transparent output for OBS.
 4. **Review and clip list: done.** Sync marks, clip choices, late corrections, CSV and JSON export.
 5. **Stills and video: done.** Transparent PNG, ProRes 4444 and WebM files of any graphic.
-6. Match report
+6. **Match report: done.** Written from the log, checked against it, and Claude can write a livelier one.
 
 ## Run it
 
@@ -78,11 +78,26 @@ CHROMIUM=/path/to/chromium npm run renderer
 RENDERER_URL=http://127.0.0.1:8081 npm start
 ```
 
+## Match report
+
+The **Review** page also writes a match report from the log, as Markdown you can edit, copy or download. Until you change it, it keeps up with the log. After that it's yours, and you're told if the log changes.
+
+Beside it is a list of any scores, minutes, figures and names that aren't in the log. It can't tell whether a sentence is true, so read the report before using it.
+
+To let Claude write a livelier version, set an API key from the [Claude Console](https://platform.claude.com) before starting Touchline:
+
+```sh
+ANTHROPIC_API_KEY=... ./scripts/up.sh
+```
+
+Nothing is sent until you press **Write with Claude**. That sends the team names, the players in the log, what happened and any highlight notes to Anthropic, and is billed to your key.
+
 ## Test it
 
 ```sh
 npm test
 npm run e2e                  # run both scripted matches through the real screens, saving screenshots/
+npm run e2e:report           # the match report, with a stand-in for Claude. Needs nothing running
 npm run replay -- rugby      # print a scripted match and its final stats
 npm run replay -- football --server http://localhost:8080 --speed 60   # play it in live
 ```

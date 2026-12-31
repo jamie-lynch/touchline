@@ -7,6 +7,7 @@ import {
   type MatchEvent,
   type MatchSetup,
   type OnAir,
+  type SavedReport,
   type UnsavedEvent,
   type Video,
 } from '@touchline/core'
@@ -45,6 +46,10 @@ export class Store implements MatchStore {
         state TEXT NOT NULL
       ) STRICT;
       CREATE TABLE IF NOT EXISTS video (
+        match_id TEXT PRIMARY KEY REFERENCES matches(id),
+        body TEXT NOT NULL
+      ) STRICT;
+      CREATE TABLE IF NOT EXISTS reports (
         match_id TEXT PRIMARY KEY REFERENCES matches(id),
         body TEXT NOT NULL
       ) STRICT;
@@ -149,6 +154,20 @@ export class Store implements MatchStore {
          ON CONFLICT (match_id) DO UPDATE SET body = excluded.body`,
       )
       .run(matchId, JSON.stringify(video))
+  }
+
+  report(matchId: string): SavedReport | null {
+    const row = this.#db.prepare('SELECT body FROM reports WHERE match_id = ?').get(matchId)
+    return row ? JSON.parse(row.body as string) : null
+  }
+
+  setReport(matchId: string, report: SavedReport | null) {
+    this.#db
+      .prepare(
+        `INSERT INTO reports (match_id, body) VALUES (?, ?)
+         ON CONFLICT (match_id) DO UPDATE SET body = excluded.body`,
+      )
+      .run(matchId, JSON.stringify(report))
   }
 
   /** Files for a match, oldest first. */

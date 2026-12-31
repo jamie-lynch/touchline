@@ -21,3 +21,5 @@ Plan: `docs/plan.html`. Progress: `README.md`.
 - Links and page addresses go through `href` and `currentPath` in `apps/web/src/router.ts`, because the demo keeps its paths after a `#`. After changing `apps/web`, run `npm run e2e:demo` as well.
 - `apps/renderer` keeps nothing. It opens `/match/:id/render`, asks for one frame at a time through `window.touchline`, and sends back a file. The queue is in `apps/server/src/exports.ts`.
 - Don't give a container the hostname `app`. Chromium forces HTTPS on it, because `.app` is an HTTPS-only domain.
+- Report templates and the fact check are in `packages/core/src/report.ts`. The check compares a report with `reportFacts`, so anything Claude may use must be in there. It flags, and never blocks.
+- Claude's reports come from `apps/server/src/writer.ts`. Tests use a stand-in for the API, so they never spend money.

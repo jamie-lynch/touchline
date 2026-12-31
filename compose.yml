@@ -7,6 +7,8 @@ services:
     ports: ['127.0.0.1:8080:8080']
     environment:
       RENDERER_URL: http://renderer:8081
+      # Optional. Lets Claude write match reports.
+      ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
     volumes: ['data:/data']
     networks:
       default:

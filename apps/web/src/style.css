@@ -948,3 +948,60 @@ html.output.testing body {
     flex-basis: 100%;
   }
 }
+
+/* Match report */
+.report {
+  margin-top: 36px;
+}
+.report .columns {
+  display: grid;
+  grid-template-columns: minmax(0, 1.7fr) minmax(0, 1fr);
+  gap: 20px 36px;
+}
+.report textarea {
+  width: 100%;
+  min-height: 620px;
+  padding: 14px 16px;
+  font: inherit;
+  line-height: 1.55;
+  resize: vertical;
+  border: 1px solid var(--line);
+  border-radius: 4px;
+}
+.report h3 {
+  font-size: 20px;
+  margin: 22px 0 6px;
+}
+.report p {
+  margin: 10px 0;
+}
+.report [role='alert'] {
+  color: var(--bad);
+}
+.report .outdated {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 16px;
+}
+.doubts {
+  border-top: 1px solid var(--line);
+}
+.doubts li {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 6px 0;
+  border-bottom: 1px solid var(--line);
+}
+.doubts span {
+  margin-right: auto;
+}
+.doubts button {
+  flex: none;
+}
+@media (max-width: 1000px) {
+  .report .columns {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

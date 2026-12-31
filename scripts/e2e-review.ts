@@ -156,7 +156,7 @@ async function rugby() {
   check(
     'a voided entry can be restored',
     await page
-      .getByText('Harbour 29–19 Northgate')
+      .getByRole('heading', { name: 'Harbour 29–19 Northgate' })
       .waitFor()
       .then(
         () => true,

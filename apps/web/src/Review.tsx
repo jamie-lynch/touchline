@@ -20,9 +20,11 @@ import { useMemo, useState } from 'react'
 import { AddEntry } from './AddEntry.tsx'
 import { isDemo } from './backend.ts'
 import type { MatchClient, Snapshot } from './client.ts'
+import { download } from './download.ts'
 import { EditEntry } from './EditEntry.tsx'
 import { ExportGraphics } from './ExportGraphics.tsx'
 import { restore } from './entry.ts'
+import { Report } from './Report.tsx'
 import { go } from './router.ts'
 import { newId, useMatch } from './useMatch.ts'
 
@@ -259,6 +261,7 @@ function Desk({ client, match }: { client: MatchClient; match: Snapshot }) {
       ) : (
         <ExportGraphics match={match} clips={clips.map((c) => c.event.id)} />
       )}
+      <Report match={match} />
       {editing && (
         <EditEntry
           match={match}
@@ -453,13 +456,4 @@ function Seconds({
       {input}
     </label>
   )
-}
-
-function download(name: string, text: string, type: string) {
-  const url = URL.createObjectURL(new Blob([text], { type: `${type};charset=utf-8` }))
-  const a = document.createElement('a')
-  a.href = url
-  a.download = name
-  a.click()
-  setTimeout(() => URL.revokeObjectURL(url), 10_000)
 }

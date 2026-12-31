@@ -1,12 +1,13 @@
 import { createReadStream } from 'node:fs'
 import fastifyStatic from '@fastify/static'
 import websocket from '@fastify/websocket'
-import { exportRequest } from '@touchline/core'
+import { exportRequest, layOut } from '@touchline/core'
 import { MatchService } from '@touchline/service'
 import Fastify from 'fastify'
 import { ZipFile } from 'yazl'
 import { Exports } from './exports.ts'
 import { Store } from './store.ts'
+import { Writer, WriterError } from './writer.ts'
 
 export interface AppOptions {
   /** SQLite file, or ":memory:". */
@@ -16,6 +17,8 @@ export interface AppOptions {
   /** Address of the renderer, and where to keep the files it makes. */
   renderer?: string
   exportFolder?: string
+  /** Lets Claude write match reports. Without a key, that is left out. */
+  claude?: { apiKey: string; baseURL?: string }
   logger?: boolean
 }
 
@@ -29,6 +32,7 @@ export async function buildApp({
   webRoot,
   renderer,
   exportFolder = 'data/exports',
+  claude,
   logger = false,
 }: AppOptions) {
   const app = Fastify({ logger })
@@ -38,6 +42,7 @@ export async function buildApp({
     const data = JSON.stringify(message)
     for (const socket of listeners.get(matchId) ?? []) socket.send(data)
   })
+  const writer = claude && new Writer(claude.apiKey, claude.baseURL)
   const exports = new Exports(store, exportFolder, renderer)
   app.addHook('onClose', () => {
     exports.close()
@@ -55,9 +60,28 @@ export async function buildApp({
     },
   })
 
-  /** Files made from the graphics. These need a renderer, so the demo has no version of them. */
   type Route = { Params: { id: string; file: string } }
   const notFound = { errors: ['Not found'] }
+
+  /** Reports by Claude. The key stays on the server, so the demo has no version of this either. */
+  app.get('/api/writer', () => ({ available: writer !== undefined }))
+  app.post<Route>('/api/matches/:id/report/claude', async (req, reply) => {
+    const setup = store.setup(req.params.id)
+    if (!setup) return reply.code(404).send(notFound)
+    if (!writer) return reply.code(503).send({ errors: ['Claude isn’t set up'] })
+    const events = store.events(setup.id)
+    if (events.length === 0)
+      return reply.code(400).send({ errors: ['Nothing has been logged for this match yet'] })
+    try {
+      const text = layOut(setup, events, await writer.write(setup, events))
+      return { text, seq: events.at(-1)!.seq }
+    } catch (e) {
+      if (!(e instanceof WriterError)) throw e
+      return reply.code(502).send({ errors: [e.message] })
+    }
+  })
+
+  /** Files made from the graphics. These need a renderer, so the demo has no version of them. */
   const files = '/api/matches/:id/exports'
   app.get<Route>(files, (req, reply) =>
     store.setup(req.params.id) ? exports.list(req.params.id) : reply.code(404).send(notFound),

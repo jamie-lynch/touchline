@@ -4,12 +4,14 @@ import {
   eventErrors,
   matchEventSchema,
   newMatchSchema,
+  savedReport,
   sportOf,
   videoSchema,
   type LiveMessage,
   type MatchEvent,
   type MatchSetup,
   type OnAir,
+  type SavedReport,
   type UnsavedEvent,
   type Video,
 } from '@touchline/core'
@@ -35,6 +37,9 @@ export interface MatchStore {
   setOnAir(matchId: string, air: OnAir): void
   video(matchId: string): Video
   setVideo(matchId: string, video: Video): void
+  /** null while the report is still written from the log. */
+  report(matchId: string): SavedReport | null
+  setReport(matchId: string, report: SavedReport | null): void
 }
 
 export interface Reply {
@@ -87,6 +92,10 @@ export class MatchService {
           return this.#changeAir(setup, body)
         case 'PUT matches/:id/video':
           return this.#changeVideo(setup, body)
+        case 'GET matches/:id/report':
+          return ok(this.#store.report(setup.id))
+        case 'PUT matches/:id/report':
+          return this.#changeReport(setup, body)
       }
     return refuse(404, 'Not found')
   }
@@ -153,6 +162,14 @@ export class MatchService {
     if (!parsed.success) return invalid(parsed.error)
     this.#store.setVideo(setup.id, parsed.data)
     this.#broadcast(setup.id, { type: 'video', video: parsed.data })
+    return ok(parsed.data)
+  }
+
+  /** An edited report, or null to go back to the one written from the log. */
+  #changeReport(setup: MatchSetup, body: unknown): Reply {
+    const parsed = savedReport.nullable().safeParse(body)
+    if (!parsed.success) return invalid(parsed.error)
+    this.#store.setReport(setup.id, parsed.data)
     return ok(parsed.data)
   }
 

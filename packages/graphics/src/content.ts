@@ -5,6 +5,7 @@ import {
   opponent,
   playedMs,
   playerCount,
+  scorers,
   possessionShare,
   sportOf,
   type CaptionCue,
@@ -188,8 +189,8 @@ export function fullContent(match: Match, cue: FullCue): FullContent {
         kind: 'score',
         phase: phase(match),
         teams: {
-          home: { ...side(home), score: state.score.home, scorers: scorers(match, 'home') },
-          away: { ...side(away), score: state.score.away, scorers: scorers(match, 'away') },
+          home: { ...side(home), score: state.score.home, scorers: scorers(setup, state, 'home') },
+          away: { ...side(away), score: state.score.away, scorers: scorers(setup, state, 'away') },
         },
         pens: pens(state),
       }
@@ -276,35 +277,6 @@ function timelineRows({ setup, state }: Match): TimelineRow[] {
     })
   }
   return rows.length > MOST_ROWS ? rows.filter((r) => r.score) : rows
-}
-
-/** Scores that counted for a team, grouped by kind: "Tries: Reid 10', 79'". */
-function scorers({ setup, state }: Match, team: Team): { label: string; names: string }[] {
-  const sport = sportOf(setup)
-  return Object.entries(sport.scores).flatMap(([id, kind]) => {
-    const by = kind.creditsOpponent ? opponent(team) : team
-    const minutes = new Map<string, string[]>()
-    for (const { event } of state.timeline) {
-      if (event.type !== 'score' || event.kind !== id || event.team !== by) continue
-      const name =
-        event.player === undefined
-          ? ''
-          : (setup.teams[by].squad.find((p) => p.number === event.player)?.name ??
-            `Number ${event.player}`)
-      minutes.set(name, [
-        ...(minutes.get(name) ?? []),
-        formatMinute(sport, event.period, event.clockMs),
-      ])
-    }
-    if (minutes.size === 0) return []
-    const total = [...minutes.values()].flat().length
-    return [
-      {
-        label: total === 1 ? kind.label : kind.plural,
-        names: [...minutes].map(([n, m]) => `${n} ${m.join(', ')}`.trim()).join(', '),
-      },
-    ]
-  })
 }
 
 /** Black or white, whichever reads better on a team's colour. */
