@@ -2,7 +2,7 @@
 
 Live match data for rugby and football. One person logs the match as it happens, and every graphic, stat, highlight timecode and report is worked out from that one log.
 
-**[Try the demo](https://jamie-lynch.github.io/touchline/)**. It runs entirely in your browser, with two finished matches and one that plays itself.
+**[Try the demo](https://touchline.jamielynch.co.uk)**. It runs entirely in your browser, with two finished matches and one that plays itself.
 
 ![The graphics control page, with a try lined up in the preview and the score bug on air](docs/graphics.png)
 
@@ -81,7 +81,7 @@ npm run build:demo           # writes apps/web/dist-demo, which any static host 
 npm run e2e:demo             # builds it and tests it as a visitor would use it
 ```
 
-`.github/workflows/demo.yml` publishes it to GitHub Pages whenever `main` changes. It does nothing until Pages is turned on, under **Settings → Pages → Source → GitHub Actions**.
+`.github/workflows/demo.yml` publishes it to GitHub Pages whenever `main` changes. It does nothing until Pages is turned on, under **Settings → Pages → Source → GitHub Actions**. The address is also set there, under **Custom domain**.
 
 ## Layout
 

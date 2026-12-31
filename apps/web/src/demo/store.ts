@@ -11,7 +11,7 @@ import type { MatchStore, MatchSummary } from '@touchline/service'
 
 export type KeyValue = Pick<Storage, 'getItem' | 'setItem' | 'removeItem' | 'key' | 'length'>
 
-/** Every site on the same github.io address shares one storage, so all keys start with this. */
+/** Sites on the same address share one storage, so all keys start with this. */
 export const PREFIX = 'touchline:'
 const DEMO = `${PREFIX}demo:`
 
