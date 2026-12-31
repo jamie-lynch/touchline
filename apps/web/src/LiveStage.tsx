@@ -13,6 +13,7 @@ import {
   type Layer,
   type Match,
   type StageProps,
+  type Timing,
 } from '@touchline/graphics'
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import type { MatchClient, Snapshot } from './client.ts'
@@ -101,13 +102,16 @@ export function StillStage({
   match: Snapshot
   cue: Cue | undefined
 }) {
-  const m = matchAt(client, match)
-  if (!cue) return <Stage />
+  return cue ? <CueStage match={matchAt(client, match)} cue={cue} timing={still} /> : <Stage />
+}
+
+/** One graphic at a point in its life. */
+export function CueStage({ match, cue, timing }: { match: Match; cue: Cue; timing: Timing }) {
   if (cue.type === 'event' || cue.type === 'name') {
-    const content = captionContent(m, cue)
-    return <Stage caption={content ? { content, timing: still } : undefined} />
+    const content = captionContent(match, cue)
+    return <Stage caption={content ? { content, timing } : undefined} />
   }
-  return <Stage full={{ content: fullContent(m, cue), timing: still }} />
+  return <Stage full={{ content: fullContent(match, cue), timing }} />
 }
 
 /** Scales the 1920 by 1080 stage to the width available. */

@@ -1,7 +1,11 @@
+import { createReadStream } from 'node:fs'
 import fastifyStatic from '@fastify/static'
 import websocket from '@fastify/websocket'
+import { exportRequest } from '@touchline/core'
 import { MatchService } from '@touchline/service'
 import Fastify from 'fastify'
+import { ZipFile } from 'yazl'
+import { Exports } from './exports.ts'
 import { Store } from './store.ts'
 
 export interface AppOptions {
@@ -9,6 +13,9 @@ export interface AppOptions {
   database: string
   /** Built web app to serve, if any. */
   webRoot?: string
+  /** Address of the renderer, and where to keep the files it makes. */
+  renderer?: string
+  exportFolder?: string
   logger?: boolean
 }
 
@@ -17,7 +24,13 @@ interface Listener {
 }
 
 /** Puts the match service on the network. What each request does is in packages/service. */
-export async function buildApp({ database, webRoot, logger = false }: AppOptions) {
+export async function buildApp({
+  database,
+  webRoot,
+  renderer,
+  exportFolder = 'data/exports',
+  logger = false,
+}: AppOptions) {
   const app = Fastify({ logger })
   const store = new Store(database)
   const listeners = new Map<string, Set<Listener>>()
@@ -25,7 +38,9 @@ export async function buildApp({ database, webRoot, logger = false }: AppOptions
     const data = JSON.stringify(message)
     for (const socket of listeners.get(matchId) ?? []) socket.send(data)
   })
+  const exports = new Exports(store, exportFolder, renderer)
   app.addHook('onClose', () => {
+    exports.close()
     service.close()
     store.close()
   })
@@ -38,6 +53,59 @@ export async function buildApp({ database, webRoot, logger = false }: AppOptions
       const { status, body } = service.handle(req.method, req.url.slice('/api'.length), req.body)
       return reply.code(status).send(body)
     },
+  })
+
+  /** Files made from the graphics. These need a renderer, so the demo has no version of them. */
+  type Route = { Params: { id: string; file: string } }
+  const notFound = { errors: ['Not found'] }
+  const files = '/api/matches/:id/exports'
+  app.get<Route>(files, (req, reply) =>
+    store.setup(req.params.id) ? exports.list(req.params.id) : reply.code(404).send(notFound),
+  )
+  app.post<Route>(files, (req, reply) => {
+    const setup = store.setup(req.params.id)
+    if (!setup) return reply.code(404).send(notFound)
+    if (!renderer) return reply.code(503).send({ errors: ['The renderer isn’t running'] })
+    const parsed = exportRequest.safeParse(req.body)
+    if (!parsed.success)
+      return reply.code(400).send({ errors: parsed.error.issues.map((i) => i.message) })
+    const job = exports.add(setup, parsed.data)
+    if (!job) return reply.code(400).send({ errors: ['That entry has no caption'] })
+    return reply.code(201).send(job)
+  })
+  app.delete<Route>(`${files}/:file`, (req, reply) => {
+    if (store.export(req.params.file)?.matchId !== req.params.id)
+      return reply.code(404).send(notFound)
+    exports.remove(req.params.file)
+    return {}
+  })
+  app.get<Route>(`${files}/:file/file`, (req, reply) => {
+    const row = store.export(req.params.file)
+    if (row?.matchId !== req.params.id || row.status !== 'done')
+      return reply.code(404).send(notFound)
+    const type = { png: 'image/png', mov: 'video/quicktime', webm: 'video/webm' }
+    return reply
+      .type(type[row.request.format])
+      .header('content-disposition', attachment(row.file))
+      .send(createReadStream(exports.path(row.id)))
+  })
+  app.get<Route>(`${files}/all.zip`, (req, reply) => {
+    const rows = store.exports(req.params.id).filter((r) => r.status === 'done')
+    if (rows.length === 0) return reply.code(404).send(notFound)
+    const zip = new ZipFile()
+    const used = new Set<string>()
+    for (const { id, file } of rows) {
+      let name = file
+      for (let n = 2; used.has(name); n++) name = file.replace(/(\.\w+)$/, `-${n}$1`)
+      used.add(name)
+      // Pictures and video are already compressed.
+      zip.addFile(exports.path(id), name, { compress: false })
+    }
+    zip.end()
+    return reply
+      .type('application/zip')
+      .header('content-disposition', attachment('touchline-graphics.zip'))
+      .send(zip.outputStream)
   })
 
   /** Sends the whole match on connecting, then each change as it happens. */
@@ -68,3 +136,5 @@ export async function buildApp({ database, webRoot, logger = false }: AppOptions
   })
   return app
 }
+
+const attachment = (name: string) => `attachment; filename*=UTF-8''${encodeURIComponent(name)}`

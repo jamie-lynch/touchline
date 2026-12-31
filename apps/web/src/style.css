@@ -896,3 +896,55 @@ button:disabled {
 html.output.testing body {
   background: #0c1420;
 }
+
+/* Files made from the graphics */
+.graphics-files {
+  margin-top: 32px;
+}
+.graphics-files form {
+  display: grid;
+  gap: 14px;
+}
+.graphics-files fieldset {
+  flex-wrap: wrap;
+  gap: 6px 22px;
+}
+.graphics-files p {
+  margin: 10px 0;
+}
+.files {
+  margin-top: 16px;
+  border-top: 1px solid var(--line);
+}
+.files li {
+  display: grid;
+  grid-template-columns: minmax(180px, 1.4fr) 130px minmax(120px, 1fr) auto auto auto;
+  align-items: center;
+  gap: 6px 14px;
+  min-height: 50px;
+  border-bottom: 1px solid var(--line);
+}
+.files li button:last-child {
+  grid-column: 6;
+}
+.files a,
+.graphics-files p a {
+  color: var(--field);
+  font-weight: 600;
+}
+.files a {
+  grid-column: 5;
+}
+.files .warn {
+  color: var(--bad);
+}
+@media (max-width: 800px) {
+  .files li {
+    display: flex;
+    flex-wrap: wrap;
+    padding: 6px 0;
+  }
+  .files b {
+    flex-basis: 100%;
+  }
+}

@@ -18,9 +18,10 @@
     "build": "npm run build -w @touchline/web",
     "start": "node apps/server/src/main.ts",
     "dev": "npm run dev -w @touchline/web",
-    "e2e": "node scripts/e2e.ts && node scripts/e2e-graphics.ts && node scripts/e2e-review.ts",
+    "e2e": "node scripts/e2e.ts && node scripts/e2e-graphics.ts && node scripts/e2e-review.ts && node scripts/e2e-exports.ts",
     "build:demo": "npm run build:demo -w @touchline/web",
-    "e2e:demo": "npm run build:demo && node scripts/e2e-demo.ts"
+    "e2e:demo": "npm run build:demo && node scripts/e2e-demo.ts",
+    "renderer": "node apps/renderer/src/main.ts"
   },
   "devDependencies": {
     "@types/node": "^26.6.12",

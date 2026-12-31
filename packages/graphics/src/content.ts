@@ -43,6 +43,17 @@ export type CaptionContent =
   | { kind: 'sub'; colour: string; team: string; on: string; off: string }
   | { kind: 'name'; title: string; detail: string }
 
+/** A score or card. An own goal is on the side of the team it counted for. */
+export interface TimelineRow {
+  id: string
+  team: Team
+  minute: string
+  text: string
+  /** Score after it, for scores. */
+  score?: string
+  card?: 'yellow' | 'red'
+}
+
 type Side = Pick<TeamSheet, 'name' | 'shortName' | 'colour'>
 export type FullContent =
   | {
@@ -56,6 +67,13 @@ export type FullContent =
       phase: string
       teams: Record<Team, Side & { score: number }>
       rows: { label: string; home: string; away: string; share: number }[]
+    }
+  | {
+      kind: 'timeline'
+      phase: string
+      teams: Record<Team, Side & { score: number }>
+      rows: TimelineRow[]
+      pens: string
     }
   | {
       kind: 'lineup'
@@ -175,6 +193,17 @@ export function fullContent(match: Match, cue: FullCue): FullContent {
         },
         pens: pens(state),
       }
+    case 'timeline':
+      return {
+        kind: 'timeline',
+        phase: phase(match),
+        teams: {
+          home: { ...side(home), score: state.score.home },
+          away: { ...side(away), score: state.score.away },
+        },
+        rows: timelineRows(match),
+        pens: pens(state),
+      }
     case 'stats': {
       const share = possessionShare(state, state.clock.running ? match.clockMs : undefined)
       const row = (label: string, h: number, a: number, unit = '') => ({
@@ -209,6 +238,44 @@ export function fullContent(match: Match, cue: FullCue): FullContent {
       }
     }
   }
+}
+
+/** More than this can't be read, so cards make way for scores. */
+const MOST_ROWS = 24
+
+function timelineRows({ setup, state }: Match): TimelineRow[] {
+  const sport = sportOf(setup)
+  const rows: TimelineRow[] = []
+  for (const { event, score, secondYellow } of state.timeline) {
+    if (event.type === 'sub') continue
+    const result = `${score.home}–${score.away}`
+    if (event.type === 'score' && sport.scores[event.kind]!.follows) {
+      // A conversion shows as the score after its try, not as a row of its own.
+      const first = rows.findLast((r) => r.score)
+      if (first?.team === event.team) {
+        first.score = result
+        continue
+      }
+    }
+    const card = event.type === 'card' && (event.kind === 'red' || secondYellow ? 'red' : 'yellow')
+    const what = event.type === 'score' ? sport.scores[event.kind]!.label : ''
+    const { squad } = setup.teams[event.team]
+    const who =
+      event.player === undefined
+        ? ''
+        : (squad.find((p) => p.number === event.player)?.name ?? `Number ${event.player}`)
+    rows.push({
+      id: event.id,
+      team:
+        event.type === 'score' && sport.scores[event.kind]!.creditsOpponent
+          ? opponent(event.team)
+          : event.team,
+      minute: formatMinute(sport, event.period, event.clockMs),
+      text: [what, who].filter(Boolean).join(', ') || (card === 'red' ? 'Red card' : 'Yellow card'),
+      ...(card ? { card } : { score: result }),
+    })
+  }
+  return rows.length > MOST_ROWS ? rows.filter((r) => r.score) : rows
 }
 
 /** Scores that counted for a team, grouped by kind: "Tries: Reid 10', 79'". */

@@ -179,6 +179,7 @@
 }
 /* These vary a lot in length, so the panel is only as tall as it needs to be. */
 .tl-score,
+.tl-timeline,
 .tl-lineup {
   top: 50%;
   bottom: auto;
@@ -304,4 +305,52 @@
 }
 .tl-lineup p b {
   color: #ffb287;
+}
+/* The minute runs down the middle, with each side's entries on its own side. */
+.tl-timeline .tl-body {
+  padding-block: 28px;
+}
+.tl-timeline .tl-body > p {
+  text-align: center;
+  font-size: 40px;
+  line-height: 1;
+  margin-bottom: 8px;
+}
+.tl-event {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 5em minmax(0, 1fr);
+  align-items: center;
+  height: 1.55em;
+  font-weight: 600;
+}
+.tl-event em {
+  grid-area: 1 / 2;
+  text-align: center;
+  color: #ffb287;
+  font-weight: 700;
+}
+.tl-event span {
+  display: flex;
+  align-items: center;
+  gap: 0.6em;
+  white-space: nowrap;
+}
+.tl-event.tl-home span {
+  grid-area: 1 / 1;
+  justify-content: flex-end;
+}
+.tl-event.tl-away span {
+  grid-area: 1 / 3;
+  flex-direction: row-reverse;
+  justify-content: flex-end;
+}
+.tl-event .tl-card {
+  width: 0.7em;
+  height: 1em;
+}
+.tl-event b {
+  min-width: 3.2em;
+  text-align: center;
+  background: var(--tl-paper);
+  color: var(--tl-ink);
 }

@@ -19,3 +19,5 @@ Plan: `docs/plan.html`. Progress: `README.md`.
 - Clips are placed by an entry's real time (`at`), unless its match time was corrected. Then the clock history decides. See `packages/core/src/video.ts`. Its expected timecodes are worked out by hand, so don't regenerate them from output.
 - API behaviour goes in `packages/service`, which runs both in Node and in the browser for the demo. `apps/server` only connects it to the network.
 - Links and page addresses go through `href` and `currentPath` in `apps/web/src/router.ts`, because the demo keeps its paths after a `#`. After changing `apps/web`, run `npm run e2e:demo` as well.
+- `apps/renderer` keeps nothing. It opens `/match/:id/render`, asks for one frame at a time through `window.touchline`, and sends back a file. The queue is in `apps/server/src/exports.ts`.
+- Don't give a container the hostname `app`. Chromium forces HTTPS on it, because `.app` is an HTTPS-only domain.

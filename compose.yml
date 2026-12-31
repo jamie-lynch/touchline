@@ -1,9 +1,27 @@
 services:
   app:
-    build: .
+    build:
+      context: .
+      target: app
     # There is no login, so it only answers this computer.
     ports: ['127.0.0.1:8080:8080']
+    environment:
+      RENDERER_URL: http://renderer:8081
     volumes: ['data:/data']
+    networks:
+      default:
+        # Chromium insists on HTTPS for the name "app", because .app sites must use it.
+        aliases: [touchline]
+    init: true
+    restart: unless-stopped
+
+  # Makes stills and videos of the graphics. Nothing outside Docker can reach it.
+  renderer:
+    build:
+      context: .
+      target: renderer
+    environment:
+      APP_URL: http://touchline:8080
     init: true
     restart: unless-stopped
 

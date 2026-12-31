@@ -1,10 +1,12 @@
 # Extra build settings for a Claude cloud session. scripts/up.sh adds this when needed.
 services:
   app:
-    build:
+    build: &cloud
       network: host
       args: [HTTPS_PROXY]
       secrets: [ca]
+  renderer:
+    build: *cloud
 
 secrets:
   ca:

@@ -10,6 +10,7 @@ import { Graphics } from './Graphics.tsx'
 import { Home } from './Home.tsx'
 import { Operate } from './Operate.tsx'
 import { Output } from './Output.tsx'
+import { Render } from './Render.tsx'
 import { Review } from './Review.tsx'
 import { currentPath, go } from './router.ts'
 import { Setup } from './Setup.tsx'
@@ -28,6 +29,7 @@ function App() {
   if (area === 'match' && id && page === 'operate') return <Operate key={id} id={id} />
   if (area === 'match' && id && page === 'graphics') return <Graphics key={id} id={id} />
   if (area === 'match' && id && page === 'review') return <Review key={id} id={id} />
+  if (area === 'match' && id && page === 'render') return <Render key={id} id={id} />
   if (area === 'match' && id && page === 'output') return <Output key={id} id={id} />
   return (
     <main className="page">
