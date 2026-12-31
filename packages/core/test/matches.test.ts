@@ -1,20 +1,24 @@
 import { fixtures } from '@touchline/fixtures'
 import { describe, expect, it } from 'vitest'
 import {
+  checkReport,
   deriveMatch,
   eventErrors,
   matchEventSchema,
   playedMs,
   playerCount,
   possessionShare,
+  resultText,
+  scorers,
   sports,
+  writeReport,
 } from '../src/index.ts'
 
 const MIN = 60_000
 
 // Expected values here are worked out by hand from the scripts, not copied from output.
 
-describe.each(['rugby', 'football'] as const)('%s script', (name) => {
+describe.each(Object.keys(sports) as (keyof typeof sports)[])('%s script', (name) => {
   const { events } = fixtures[name]
   it('contains only valid events', () => {
     for (const e of events) {
@@ -108,5 +112,159 @@ describe('football match', () => {
     expect(state.onPitch.home).toContain(14)
     expect(state.onPitch.home).not.toContain(11)
     expect(state.onPitch.home).toHaveLength(11)
+  })
+})
+
+const played = (name: keyof typeof sports) => {
+  const { setup, events } = fixtures[name]
+  const state = deriveMatch(setup, events)
+  const sport = sports[name]
+  return {
+    state,
+    sport,
+    report: writeReport(setup, events),
+    stat: (id: string) => state.stats.find((s) => s.id === id)?.values,
+    scorers: (team: 'home' | 'away') => scorers(setup, state, team),
+    players: (team: 'home' | 'away', period: string, clock: number) =>
+      playerCount(sport, state, team, playedMs(sport, state, period, clock)),
+  }
+}
+
+it.each(Object.keys(sports) as (keyof typeof sports)[])(
+  '%s report passes its own check',
+  (name) => {
+    const { setup, events } = fixtures[name]
+    expect(checkReport(setup, events, writeReport(setup, events))).toEqual([])
+  },
+)
+
+describe('rugby league match', () => {
+  const m = played('league')
+
+  it('finishes Harbour 15-13 Northgate in golden point', () => {
+    expect(m.state.score).toEqual({ home: 15, away: 13 })
+    expect(m.state.winner).toBe('home')
+    expect(m.report).toContain('Harbour beat Northgate 15–13 after extra time')
+    expect(m.report).toContain('converted by Lomax')
+  })
+
+  it('counts both kinds of drop goal together', () => {
+    expect(m.stat('tries')).toEqual({ home: 2, away: 2 })
+    expect(m.stat('conversions')).toEqual({ home: 2, away: 1 })
+    expect(m.stat('dropGoals')).toEqual({ home: 2, away: 1 })
+  })
+
+  it('carries the sin bin over half-time', () => {
+    // Off at 35:00 in a half that ran to 40:20, so 4:40 of the ten minutes is left.
+    expect(m.players('home', 'second', 44 * MIN + 39_999)).toBe(12)
+    expect(m.players('home', 'second', 44 * MIN + 40_000)).toBe(13)
+  })
+
+  it('times possession', () => {
+    // Harbour 12:00, 19:35 and 3:12. Northgate 28:20 and 20:30.
+    expect(m.state.possession.bankedMs).toEqual({ home: 2_087_000, away: 2_930_000 })
+  })
+})
+
+describe('hockey match', () => {
+  const m = played('hockey')
+
+  it('finishes 2-2, Harbour winning the shoot-out 3-2', () => {
+    expect(m.state.score).toEqual({ home: 2, away: 2 })
+    expect(m.state.shootout).toEqual({
+      home: { scored: 3, taken: 5 },
+      away: { scored: 2, taken: 5 },
+    })
+    expect(m.state.winner).toBe('home')
+    expect(m.report).toContain('Harbour beat Northgate 3–2 in a shoot-out after a 2–2 draw.')
+  })
+
+  it('takes players off for two minutes or five, without adding cards up', () => {
+    expect(m.state.cards).toEqual({
+      home: { green: 0, yellow: 1, red: 0 },
+      away: { green: 1, yellow: 1, red: 0 },
+    })
+    expect(m.players('away', 'q1', 11 * MIN - 1)).toBe(10)
+    expect(m.players('away', 'q1', 11 * MIN)).toBe(11)
+    // Off at 28:00 with two minutes of the second quarter left.
+    expect(m.players('home', 'q3', 33 * MIN - 1)).toBe(10)
+    expect(m.players('home', 'q3', 33 * MIN)).toBe(11)
+    expect(m.players('away', 'q4', 55 * MIN)).toBe(11)
+  })
+
+  it('counts every kind of goal as a shot', () => {
+    expect(m.stat('shots')).toEqual({ home: 2, away: 3 })
+    expect(m.stat('corners')).toEqual({ home: 1, away: 1 })
+  })
+})
+
+describe('Gaelic football match', () => {
+  const m = played('gaelic')
+
+  it('finishes Harbour 2-8 to 1-10 Northgate', () => {
+    expect(resultText(m.sport, m.state)).toBe('2-8 to 1-10')
+    expect(m.state.score).toEqual({ home: 14, away: 13 })
+    expect(m.state.winner).toBe('home')
+  })
+
+  it('tells points from play, frees and two-pointers apart', () => {
+    expect(m.stat('goals')).toEqual({ home: 2, away: 1 })
+    expect(m.stat('points')).toEqual({ home: 3, away: 4 })
+    expect(m.stat('frees')).toEqual({ home: 1, away: 4 })
+    expect(m.stat('twoPointers')).toEqual({ home: 2, away: 1 })
+  })
+
+  it('adds up what each player scored', () => {
+    expect(m.scorers('home')).toEqual([
+      { label: 'Scorers', names: 'Shiel 2-0, Ronan 0-4 (0-1f), Merrow 0-4' },
+    ])
+    expect(m.scorers('away')).toEqual([
+      { label: 'Scorers', names: 'Orwell 0-6 (0-4f), Lavin 1-1, Kerwin 0-2, Phelan 0-1' },
+    ])
+  })
+
+  it('makes a red of a yellow and a black', () => {
+    expect(m.state.cards).toEqual({
+      home: { yellow: 1, black: 0, red: 1 },
+      away: { yellow: 0, black: 1, red: 0 },
+    })
+    expect(m.players('away', 'second', 48 * MIN - 1)).toBe(14)
+    expect(m.players('away', 'second', 48 * MIN)).toBe(15)
+    expect(m.players('home', 'second', 72 * MIN)).toBe(14)
+  })
+
+  it('reports goals one by one and points together', () => {
+    expect(m.report).toContain('# Harbour 2-8 Northgate 1-10')
+    // Harbour 1, 2 and 1 in the first half. Northgate 1, 1, 1, 1, 1 and 2.
+    expect(m.report).toContain('Over the bar, Northgate scored 7 points and Harbour 4.')
+    expect(m.report).toContain('It was 1-4 to 0-7 at half-time.')
+    expect(m.report).toContain(
+      'Keogh was sent off for Harbour in the 59th minute after a second card',
+    )
+  })
+})
+
+describe('hurling match', () => {
+  const m = played('hurling')
+
+  it('finishes Harbour 2-10 to 1-10 Northgate after extra time', () => {
+    expect(resultText(m.sport, m.state)).toBe('2-10 to 1-10')
+    expect(m.state.score).toEqual({ home: 16, away: 13 })
+    expect(m.report).toContain(
+      'Harbour beat Northgate 2-10 to 1-10 after extra time, having trailed 1-4 to 0-6 at half-time.',
+    )
+  })
+
+  it('says a level score once', () => {
+    expect(m.report).toContain('It was 1-8 each at full time.')
+  })
+
+  it('credits an own goal to the other side but to none of its players', () => {
+    expect(m.stat('goals')).toEqual({ home: 1, away: 1 })
+    expect(m.scorers('home')[1]).toEqual({ label: 'Own goal', names: "Burke 41'" })
+  })
+
+  it('times possession', () => {
+    expect(m.state.possession.bankedMs).toEqual({ home: 3_750_000, away: 1_930_000 })
   })
 })

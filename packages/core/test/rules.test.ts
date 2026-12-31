@@ -5,10 +5,13 @@ import {
   eventErrors,
   formatClock,
   formatMinute,
+  parseClock,
   globalKeys,
   playedMs,
   playerCount,
   readClock,
+  showClock,
+  sportOf,
   sports,
   undoTarget,
   voidOf,
@@ -25,17 +28,20 @@ const codes = (setup: typeof rugby, events: MatchEvent[]) =>
 const isScore = (e: MatchEvent) => e.type === 'score'
 
 describe('log', () => {
-  it.each(['rugby', 'football'] as const)('%s: ignores arrival order and resends', (name) => {
-    const { setup, events } = fixtures[name]
-    const expected = deriveMatch(setup, events)
-    // Deterministic shuffle: 7 shares no factor with the length once adjusted.
-    const n = events.length % 7 === 0 ? 11 : 7
-    const shuffled = events.map((_, i) => events[(i * n) % events.length]!)
-    expect(new Set(shuffled).size).toBe(events.length)
-    expect(deriveMatch(setup, [...shuffled, ...events.slice(0, 20)])).toEqual(expected)
-  })
+  it.each(Object.keys(sports) as (keyof typeof sports)[])(
+    '%s: ignores arrival order and resends',
+    (name) => {
+      const { setup, events } = fixtures[name]
+      const expected = deriveMatch(setup, events)
+      // Deterministic shuffle: 7 shares no factor with the length once adjusted.
+      const n = events.length % 7 === 0 ? 11 : 7
+      const shuffled = events.map((_, i) => events[(i * n) % events.length]!)
+      expect(new Set(shuffled).size).toBe(events.length)
+      expect(deriveMatch(setup, [...shuffled, ...events.slice(0, 20)])).toEqual(expected)
+    },
+  )
 
-  it.each(['rugby', 'football'] as const)('%s: any entry can be voided', (name) => {
+  it.each(Object.keys(sports) as (keyof typeof sports)[])('%s: any entry can be voided', (name) => {
     const { setup, events } = fixtures[name]
     const facts = events.filter((e) => ['score', 'card', 'tally', 'possession'].includes(e.type))
     for (const e of facts) {
@@ -249,7 +255,7 @@ describe.each(Object.values(sports))('$name settings', (sport) => {
       ...Object.keys(globalKeys),
       ...Object.values(sport.scores).map((s) => s.key),
       ...Object.values(sport.tallies).map((t) => t.key),
-      ...Object.values(sport.cardKeys),
+      ...Object.values(sport.cards).map((c) => c.key),
       sport.subKey,
     ]
     expect(keys.toSorted()).toEqual([...new Set(keys)].toSorted())
@@ -261,4 +267,61 @@ describe.each(Object.values(sports))('$name settings', (sport) => {
     expect([...used].filter((id) => !known.includes(id))).toEqual([])
     expect(known.filter((id) => !used.has(id) && id !== 'ownGoal')).toEqual([])
   })
+})
+
+describe('clock that counts down', () => {
+  const { hockey, rugby } = sports
+  it('shows the time left, and reads it back', () => {
+    expect(showClock(hockey, 'q2', 15 * MIN)).toBe('15:00')
+    expect(showClock(hockey, 'q2', 20 * MIN + 10_000)).toBe('9:50')
+    // Not 0:00 until the time has gone, and no lower after that.
+    expect(showClock(hockey, 'q2', 30 * MIN - 1)).toBe('0:01')
+    expect(showClock(hockey, 'q2', 31 * MIN)).toBe('0:00')
+    expect(parseClock(hockey, 'q2', '9:50')).toBe(20 * MIN + 10_000)
+    expect(parseClock(rugby, 'second', '49:50')).toBe(49 * MIN + 50_000)
+    expect(parseClock(hockey, 'q2', 'soon')).toBeNull()
+  })
+  it('has no added time', () => {
+    expect(formatMinute(hockey, 'q1', 15 * MIN + 5000)).toBe("15'")
+  })
+})
+
+describe('period length', () => {
+  it('moves everything after it', () => {
+    const sport = sportOf({ sport: 'hurling', settings: { periodMs: 30 * MIN } })
+    expect(sport.periods.map((p) => p.startMs / MIN)).toEqual([0, 30, 60, 70, 80])
+    expect(sport.periods.map((p) => p.lengthMs / MIN)).toEqual([30, 30, 10, 10, 0])
+  })
+  it('leaves the usual length alone', () => {
+    for (const s of Object.values(sports)) {
+      let end = 0
+      for (const p of s.periods) {
+        expect(p.startMs).toBe(end)
+        end += p.lengthMs
+      }
+      expect(s.periods[0]!.lengthMs).toBe(s.defaults.periodMs)
+    }
+  })
+})
+
+it('allows extra substitutions in extra time, and any number in hockey', () => {
+  const { setup } = fixtures.hurling
+  const m = play(setup)
+  for (let i = 0; i < 5; i++) m.at('5:00', sub('home', i + 1, i + 16))
+  m.at('6:00', sub('home', 16, 1))
+  expect(codes(setup, m.events)).toEqual(['too-many-subs'])
+  m.start('extraFirst').at('71:00', sub('home', 17, 2), sub('home', 18, 3))
+  expect(codes(setup, m.events)).toEqual(['too-many-subs'])
+  m.at('72:00', sub('home', 19, 4))
+  expect(codes(setup, m.events)).toEqual(['too-many-subs', 'too-many-subs'])
+
+  const hockey = new MatchScript(fixtures.hockey.setup, kickOff).start('q1')
+  for (let i = 0; i < 20; i++) hockey.at('5:00', i % 2 ? sub('home', 12, 7) : sub('home', 7, 12))
+  expect(codes(fixtures.hockey.setup, hockey.events)).toEqual([])
+})
+
+it('rejects a card the sport does not have', () => {
+  const [, green] = play().at('5:00', card('home', 'green', 7)).events
+  expect(eventErrors(sports.rugby, green!)).toEqual(['Rugby union has no green card'])
+  expect(eventErrors(sports.hockey, { ...green!, period: 'q1' })).toEqual([])
 })

@@ -5,6 +5,7 @@ import {
   matchEventSchema,
   newMatchSchema,
   savedReport,
+  settingsOf,
   sportOf,
   videoSchema,
   type LiveMessage,
@@ -128,6 +129,12 @@ export class MatchService {
     if (!parsed.success) return invalid(parsed.error)
     if (parsed.data.sport !== current.sport && this.#store.events(current.id).length > 0)
       return refuse(409, 'The sport is fixed once a match has entries')
+    // Later periods start where earlier ones finish, so a new length would move their entries.
+    if (
+      settingsOf(parsed.data).periodMs !== settingsOf(current).periodMs &&
+      this.#store.events(current.id).length > 0
+    )
+      return refuse(409, 'The length of each period is fixed once a match has entries')
     const setup = { ...parsed.data, id: current.id }
     this.#store.update(setup)
     this.#broadcast(setup.id, { type: 'setup', setup })

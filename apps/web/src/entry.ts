@@ -4,6 +4,7 @@ import {
   sportOf,
   undoTarget,
   voidOf,
+  type CardKind,
   type EventBody,
   type MatchEvent,
   type MatchSetup,
@@ -129,7 +130,7 @@ function command(entry: Entry, k: string, ctx: Context): Result {
   const kick = keys ? (k === keys.scored ? true : k === keys.missed ? false : undefined) : undefined
   const score = keys ? undefined : Object.entries(sport.scores).find(([, s]) => s.key === k)
   const tally = keys ? undefined : Object.entries(sport.tallies).find(([, t]) => t.key === k)
-  const card = k === sport.cardKeys.yellow ? 'yellow' : k === sport.cardKeys.red ? 'red' : undefined
+  const card = Object.entries(sport.cards).find(([, c]) => c.key === k)
   const isSub = k === sport.subKey
   if (kick === undefined && !score && !tally && !card && !isSub) return no()
   if (!team) return no('Choose a team first: F or J')
@@ -152,11 +153,13 @@ function command(entry: Entry, k: string, ctx: Context): Result {
       log: [{ id, body: { type: 'score', kind, team } }],
     }
   }
-  if (card)
+  if (card) {
+    const [kind, { label }] = card
     return {
-      entry: awaiting(card === 'red' ? 'Red card' : 'Yellow card'),
-      log: [{ id, body: { type: 'card', kind: card, team } }],
+      entry: awaiting(label),
+      log: [{ id, body: { type: 'card', kind: kind as CardKind, team } }],
     }
+  }
   return {
     entry: awaiting(kick ? 'Scored' : 'Missed'),
     log: [{ id, body: { type: 'shootout', team, scored: kick! } }],
@@ -212,8 +215,7 @@ export function periodSteps({ setup, state }: Pick<Context, 'setup' | 'state'>):
         },
       ]
     : []
-  // Two halves make a match. After that, and at the end of extra time, it can finish.
-  const canFinish = index === 1 || index >= 3
-  if (!canFinish) return start
-  return index >= 3 && score.home === score.away ? [...start, fullTime] : [fullTime, ...start]
+  if (!current?.canEnd) return start
+  // Extra time was only played to find a winner, so a level score means carrying on.
+  return current.extra && score.home === score.away ? [...start, fullTime] : [fullTime, ...start]
 }

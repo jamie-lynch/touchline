@@ -4,7 +4,7 @@
  */
 import { mkdirSync } from 'node:fs'
 import { createRequire } from 'node:module'
-import type { EventBody, MatchEvent } from '@touchline/core'
+import type { EventBody, MatchEvent, AirChange, Sport } from '@touchline/core'
 import { asLive, fixtures } from '@touchline/fixtures'
 
 const base = process.argv[2] ?? 'http://localhost:8080'
@@ -29,7 +29,7 @@ const post = async <T>(path: string, body: unknown): Promise<T> => {
 }
 
 type Page = any
-async function open(sport: 'rugby' | 'football') {
+async function open(sport: Sport['id']) {
   const { setup, events } = fixtures[sport]
   const { id: _, ...match } = setup
   const { id } = await post<{ id: string }>('/matches', match)
@@ -231,8 +231,65 @@ async function football() {
   await pitch.screenshot({ path: `${out}/g9-shoot-out.png` })
 }
 
+/** What the other sports do differently on screen. */
+async function others() {
+  const air = async (sport: Sport['id']) => {
+    const m = await open(sport)
+    const pitch = await m.page('output?background=pitch', 1920, 1080)
+    const put = async (change: AirChange, name: string) => {
+      await post(`/matches/${m.id}/air`, change)
+      await settle(pitch)
+      // Nothing may be cut off or run into its neighbour.
+      const cramped = await pitch.evaluate(
+        `[...document.querySelectorAll('.tl-full strong, .tl-full b, .tl-full span, .tl-bar > span')]
+          .filter((e) => e.scrollWidth > e.clientWidth + 1).map((e) => e.textContent)`,
+      )
+      check(`${sport}: ${name} fits`, cramped.length === 0, cramped)
+      await pitch.screenshot({ path: `${out}/s-${sport}-${name}.png` })
+    }
+    return { ...m, pitch, put }
+  }
+  const hockey = async () => {
+    const { playTo, pitch, put } = await air('hockey')
+    await playTo((e) => e.type === 'card' && e.kind === 'green')
+    await put({ slot: 'bug', on: true }, 'bug')
+    check('hockey: clock counts down', await shows(pitch, '5:5'))
+    check('hockey: two minutes off for a green', await shows(pitch, '10 players 1:'))
+    const card = await playTo((e) => e.type === 'card' && e.kind === 'yellow')
+    await put({ slot: 'caption', cue: { type: 'event', eventId: card.id } }, 'caption')
+    await playTo((e) => e.type === 'fullTime')
+    await put({ slot: 'full', cue: { type: 'timeline' } }, 'timeline')
+    check('hockey: shoot-out is not called penalties', await shows(pitch, 'Shoot-out 3–2'))
+  }
+  const league = async () => {
+    const { playTo, put } = await air('league')
+    await playTo((e) => e.type === 'fullTime')
+    await put({ slot: 'full', cue: { type: 'stats' } }, 'stats')
+    await put({ slot: 'full', cue: { type: 'lineup', team: 'home' } }, 'line-up')
+  }
+  const gaelic = async () => {
+    const { playTo, pitch, put } = await air('gaelic')
+    const card = await playTo((e) => e.type === 'card' && e.kind === 'black')
+    await put({ slot: 'bug', on: true }, 'bug')
+    await put({ slot: 'caption', cue: { type: 'event', eventId: card.id } }, 'caption')
+    await playTo((e) => e.type === 'fullTime')
+    await put({ slot: 'full', cue: { type: 'score' } }, 'score')
+    check('gaelic: goals and points', await shows(pitch, '1-10'))
+    await put({ slot: 'full', cue: { type: 'timeline' } }, 'timeline')
+    await put({ slot: 'full', cue: { type: 'stats' } }, 'stats')
+  }
+  const hurling = async () => {
+    const { playTo, put } = await air('hurling')
+    await playTo((e) => e.type === 'fullTime')
+    await put({ slot: 'bug', on: true }, 'bug')
+    await put({ slot: 'full', cue: { type: 'timeline' } }, 'timeline')
+    await put({ slot: 'full', cue: { type: 'score' } }, 'score')
+  }
+  await Promise.all([hockey(), league(), gaelic(), hurling()])
+}
+
 try {
-  await Promise.all([rugby(), football()])
+  await Promise.all([rugby(), football(), others()])
 } finally {
   await browser.close()
 }

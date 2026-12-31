@@ -2,7 +2,8 @@ import {
   applyCorrections,
   describeEvent,
   eventErrors,
-  formatClock,
+  parseClock,
+  showClock,
   sportOf,
   type FactEvent,
   type MatchEvent,
@@ -37,8 +38,9 @@ export function EditEntry({
   const dialog = useRef<HTMLDialogElement>(null)
   useEffect(() => dialog.current!.showModal(), [])
 
+  const shownTime = showClock(sport, shown.period, shown.clockMs)
   const [changes, setChanges] = useState<Changes>({})
-  const [time, setTime] = useState(formatClock(shown.clockMs))
+  const [time, setTime] = useState(shownTime)
   const [error, setError] = useState('')
   const value = { ...shown, ...changes } as FactEvent
   const change = (c: Changes) => setChanges((old) => ({ ...old, ...c }))
@@ -46,11 +48,10 @@ export function EditEntry({
   const timed = !['period', 'clock', 'clockSet', 'fullTime'].includes(shown.type)
 
   const save = () => {
-    const m = /^(\d{1,3}):([0-5]\d)$/.exec(time.trim())
-    if (!m) return setError('Use minutes and seconds, like 23:42')
+    const clockMs = parseClock(sport, shown.period, time)
+    if (clockMs === null) return setError('Use minutes and seconds, like 23:42')
     const all: Changes = { ...changes }
-    if (time.trim() !== formatClock(shown.clockMs))
-      all.clockMs = (Number(m[1]) * 60 + Number(m[2])) * 1000
+    if (time.trim() !== shownTime) all.clockMs = clockMs
     const { player, ...rest } = all
     const problems = eventErrors(sport, { ...shown, ...rest } as MatchEvent)
     if (problems.length) return setError(problems.join('. '))
@@ -131,8 +132,11 @@ export function EditEntry({
             <label>
               Card
               <select value={value.kind} onChange={(e) => change({ kind: e.target.value })}>
-                <option value="yellow">Yellow</option>
-                <option value="red">Red</option>
+                {Object.entries(sport.cards).map(([k, c]) => (
+                  <option key={k} value={k}>
+                    {c.label}
+                  </option>
+                ))}
               </select>
             </label>
           )}

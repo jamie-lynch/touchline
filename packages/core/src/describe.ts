@@ -1,5 +1,5 @@
 import type { FactEvent } from './events.ts'
-import { formatClock } from './format.ts'
+import { showClock } from './format.ts'
 import { sportOf, type MatchSetup } from './match.ts'
 
 /** One-line description of an entry, without its team or time. */
@@ -19,7 +19,7 @@ export function describeEvent(setup: MatchSetup, e: FactEvent): string {
     case 'clock':
       return e.action === 'start' ? 'Clock starts' : 'Clock stops'
     case 'clockSet':
-      return `Clock set to ${formatClock(e.toMs)}`
+      return `Clock set to ${showClock(sport, e.period, e.toMs)}`
     case 'fullTime':
       return 'Full time'
     case 'possession':
@@ -27,7 +27,7 @@ export function describeEvent(setup: MatchSetup, e: FactEvent): string {
     case 'score':
       return withPlayer(sport.scores[e.kind]?.label ?? e.kind, e.player)
     case 'card':
-      return withPlayer(e.kind === 'red' ? 'Red card' : 'Yellow card', e.player)
+      return withPlayer(sport.cards[e.kind]?.label ?? e.kind, e.player)
     case 'sub':
       return `${who(e.on)} on for ${who(e.off)}`
     case 'tally':

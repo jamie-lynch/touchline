@@ -156,25 +156,32 @@ function Full({ content, timing }: NonNullable<StageProps['full']>) {
     )
   }
   const { home, away } = content.teams
+  // Goals and points, such as 1-12, need more room than a single number.
+  const wide = home.score.includes('-')
+  const points = (score: string) => (wide ? fit(score, 104, 4) : {})
   return (
     <div className={`tl-full tl-${content.kind}`} style={wipe(frame)}>
-      <header>
-        <b style={{ ...onColour(home.colour), ...fit(home.name, 76, 15) }}>{home.name}</b>
-        <strong>{home.score}</strong>
+      <header className={wide ? 'tl-wide' : ''}>
+        <b style={{ ...onColour(home.colour), ...fit(home.name, 76, wide ? 12 : 15) }}>
+          {home.name}
+        </b>
+        <strong style={points(home.score)}>{home.score}</strong>
         <em>{content.phase}</em>
-        <strong>{away.score}</strong>
-        <b style={{ ...onColour(away.colour), ...fit(away.name, 76, 15) }}>{away.name}</b>
+        <strong style={points(away.score)}>{away.score}</strong>
+        <b style={{ ...onColour(away.colour), ...fit(away.name, 76, wide ? 12 : 15) }}>
+          {away.name}
+        </b>
       </header>
       {content.kind === 'score' ? (
         <div className="tl-body" style={inner}>
-          {content.pens && <p>Penalty shoot-out {content.pens}</p>}
+          {content.pens && <p>{content.pens}</p>}
           {teams.map((t) => (
             <dl key={t}>
               {content.teams[t].scorers.map((s) => (
                 <div key={s.label}>
                   <dt>{s.label}</dt>
                   {/* Wraps, so it never needs to go below a readable size. */}
-                  <dd style={{ fontSize: s.names.length > 110 ? 28 : 36 }}>{s.names}</dd>
+                  <dd style={{ fontSize: s.names.length > 110 ? 28 : 36 }}>{together(s.names)}</dd>
                 </div>
               ))}
             </dl>
@@ -182,7 +189,7 @@ function Full({ content, timing }: NonNullable<StageProps['full']>) {
         </div>
       ) : content.kind === 'timeline' ? (
         <div className="tl-body" style={{ ...inner, ...eventSize(content.rows.length) }}>
-          {content.pens && <p>Penalty shoot-out {content.pens}</p>}
+          {content.pens && <p>{content.pens}</p>}
           {content.rows.length === 0 && <p>No scores or cards yet</p>}
           {content.rows.map((r) => (
             <div key={r.id} className={`tl-event tl-${r.team}`}>
@@ -220,6 +227,8 @@ function Full({ content, timing }: NonNullable<StageProps['full']>) {
   )
 }
 
+/** Keeps a player's name on the same line as what they scored. */
+const together = (names: string) => names.replace(/(?<=\p{L}) (?=\d)| (?=\()/gu, '\u00a0')
 /** Timeline rows are 1.55 times their text size in height, and have 610 pixels between them. */
 const eventSize = (rows: number): CSSProperties => ({
   fontSize: Math.min(36, Math.floor(610 / (1.55 * Math.max(1, rows)))),

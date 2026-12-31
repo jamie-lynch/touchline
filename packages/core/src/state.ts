@@ -1,9 +1,14 @@
 import { applyCorrections, type Issue } from './corrections.ts'
-import { opponent, type EventOf, type FactEvent, type MatchEvent, type Team } from './events.ts'
+import {
+  opponent,
+  type EventOf,
+  type FactEvent,
+  type MatchEvent,
+  type PerTeam,
+  type Team,
+} from './events.ts'
 import { settingsOf, sportOf, type MatchSetup } from './match.ts'
-import type { Sport } from './sports.ts'
-
-export type PerTeam<T> = Record<Team, T>
+import type { CardKind, Sport } from './sports.ts'
 
 export interface ClockState {
   period: string | null
@@ -29,15 +34,19 @@ export interface TimelineEntry {
   event: EventOf<'score' | 'card' | 'sub'>
   /** Score straight after this entry. */
   score: PerTeam<number>
-  /** A yellow that was the player's second, so counts as a red. */
-  secondYellow?: boolean
+  /** How many goals are in it, for sports that write scores as goals and points. */
+  goals: PerTeam<number>
+  /** Sent off because of an earlier card, so it counts as a red. */
+  secondCard?: boolean
 }
 
 export interface MatchState {
   clock: ClockState
   score: PerTeam<number>
+  goals: PerTeam<number>
   stats: { id: string; label: string; values: PerTeam<number> }[]
-  cards: PerTeam<{ yellow: number; red: number }>
+  /** Only the cards this sport has. */
+  cards: PerTeam<Partial<Record<CardKind, number>>>
   /** Possession time banked so far, and who holds the ball now. */
   possession: { bankedMs: PerTeam<number>; team: Team | null; sinceMs: number }
   shootout: PerTeam<{ scored: number; taken: number }> | null
@@ -64,8 +73,9 @@ export function deriveMatch(setup: MatchSetup, events: readonly MatchEvent[]): M
   const state: MatchState = {
     clock: { period: null, open: false, running: false, readingMs: 0, since: null },
     score: both(() => 0),
+    goals: both(() => 0),
     stats: [],
-    cards: both(() => ({ yellow: 0, red: 0 })),
+    cards: both(() => Object.fromEntries(Object.keys(sport.cards).map((k) => [k, 0]))),
     possession: { bankedMs: both(() => 0), team: null, sinceMs: 0 },
     shootout: null,
     onPitch: both((t) => [...setup.teams[t].starters]),
@@ -194,6 +204,7 @@ function tellStory(setup: MatchSetup, sport: Sport, facts: FactEvent[], state: M
       state.timeline.push({
         event: e as TimelineEntry['event'],
         score: { ...state.score },
+        goals: { ...state.goals },
         ...extra,
       })
     switch (e.type) {
@@ -204,11 +215,14 @@ function tellStory(setup: MatchSetup, sport: Sport, facts: FactEvent[], state: M
           break
         }
         checkPlaying(e, e.team, e.player)
-        state.score[kind.creditsOpponent ? opponent(e.team) : e.team] += kind.points
+        const credited = kind.creditsOpponent ? opponent(e.team) : e.team
+        state.score[credited] += kind.points
+        if (kind.points === sport.goalPoints) state.goals[credited]++
         count(e.kind, e.team)
         if (kind.follows) {
-          const first = sport.scores[kind.follows]!.label.toLowerCase()
-          if (counts.get(e.kind)![e.team] > (counts.get(kind.follows)?.[e.team] ?? 0))
+          const first = sport.scores[kind.follows[0]!]!.label.toLowerCase()
+          const before = kind.follows.reduce((n, k) => n + (counts.get(k)?.[e.team] ?? 0), 0)
+          if (counts.get(e.kind)![e.team] > before)
             warn(e, 'nothing-to-follow', `${kind.label} without a ${first} to go with it`)
         }
         entry()
@@ -216,29 +230,35 @@ function tellStory(setup: MatchSetup, sport: Sport, facts: FactEvent[], state: M
       }
       case 'card': {
         checkPlaying(e, e.team, e.player)
+        const card = sport.cards[e.kind]
+        if (!card) {
+          warn(e, 'unknown-kind', `Unknown card "${e.kind}"`)
+          break
+        }
         const earlier =
-          e.kind === 'yellow' &&
           e.player !== undefined &&
           state.timeline.some(
             ({ event: p }) =>
               p.type === 'card' &&
-              p.kind === 'yellow' &&
+              card.sendsOffAfter?.includes(p.kind) &&
               p.team === e.team &&
               p.player === e.player,
           )
-        const sentOff = e.kind === 'red' || earlier
-        state.cards[e.team][sentOff ? 'red' : 'yellow']++
-        if (sentOff || sinBinMs !== null) {
+        const sentOff = card.off === 'match' || earlier
+        const shown = sentOff ? 'red' : e.kind
+        state.cards[e.team][shown] = (state.cards[e.team][shown] ?? 0) + 1
+        const offMs = card.off === 'bin' ? sinBinMs : card.off
+        if (sentOff || typeof offMs === 'number') {
           const from = playedMs(sport, state, e.period, e.clockMs)
           state.suspensions.push({
             eventId: e.id,
             team: e.team,
             player: e.player,
             fromPlayedMs: from,
-            untilPlayedMs: sentOff ? null : from + sinBinMs!,
+            untilPlayedMs: sentOff ? null : from + (offMs as number),
           })
         }
-        entry(earlier ? { secondYellow: true } : {})
+        entry(earlier ? { secondCard: true } : {})
         break
       }
       case 'sub': {
@@ -247,8 +267,10 @@ function tellStory(setup: MatchSetup, sport: Sport, facts: FactEvent[], state: M
           warn(e, 'not-in-squad', `${label(e.team, e.on)} is not in the squad`)
         else if (state.onPitch[e.team].includes(e.on))
           warn(e, 'already-on', `${label(e.team, e.on)} is already on the pitch`)
-        if (++subs[e.team] > maxSubs)
-          warn(e, 'too-many-subs', `${setup.teams[e.team].shortName} have used all ${maxSubs} subs`)
+        const extra = sport.periods.find((p) => p.id === e.period)?.extra
+        const allowed = maxSubs === null ? Infinity : maxSubs + (extra ? (sport.extraSubs ?? 0) : 0)
+        if (++subs[e.team] > allowed)
+          warn(e, 'too-many-subs', `${setup.teams[e.team].shortName} have used all ${allowed} subs`)
         state.onPitch[e.team] = state.onPitch[e.team]
           .filter((n) => n !== e.off && n !== e.on)
           .concat(e.on)
@@ -327,3 +349,14 @@ export function possessionShare(state: MatchState, clockMs?: number): PerTeam<nu
   const home = Math.round((ms.home / total) * 100)
   return { home, away: 100 - home }
 }
+
+/** Cards shown to each side, one row for each kind the sport has. */
+export const cardRows = (sport: Sport, state: Pick<MatchState, 'cards'>) =>
+  Object.entries(sport.cards).map(([id, card]) => {
+    const kind = id as CardKind
+    return {
+      id: kind,
+      label: card.plural,
+      values: { home: state.cards.home[kind] ?? 0, away: state.cards.away[kind] ?? 0 },
+    }
+  })

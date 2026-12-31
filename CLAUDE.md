@@ -6,11 +6,12 @@ Plan: `docs/plan.html`. Progress: `README.md`.
 - The event log is the only source of truth. Never store or send a derived total as if it were data.
 - Corrections are `amend` and `void` events. Don't edit or delete logged events.
 - `packages/core` stays pure: no I/O, and no reading the current time. Pass `now` in.
-- Sport differences belong in `packages/core/src/sports.ts`, not in `if (sport === ...)` checks.
-- `clockMs` is the displayed clock, so it restarts at 40:00 or 45:00 after half-time. Use `playedMs` for durations that can cross a break.
+- Sport differences belong in `packages/core/src/sports.ts`, not in `if (sport === ...)` checks. A new sport also needs a scripted match in `packages/fixtures`, with its results worked out by hand in `matches.test.ts`.
+- Write scores with `resultText`, `sideScore` or `headlineScore`, and clocks with `showClock`. Gaelic scores are goals and points (1-12), and the hockey clock counts down. The log always counts up.
+- `clockMs` is the displayed clock, so each period starts from its usual reading (40:00 or 45:00 after half-time) however long the last one ran. Use `playedMs` for durations that can cross a break.
 - Warnings never block the operator. Only `eventErrors` can reject an event.
 - TypeScript runs directly in Node, so no enums or parameter properties, and imports include `.ts`.
-- `./scripts/up.sh` builds and starts it in Docker, including in a cloud session. Then `npm run e2e` checks both matches through the real screens. Run it after changing `apps/`.
+- `./scripts/up.sh` builds and starts it in Docker, including in a cloud session. Then `npm run e2e` checks every sport through the real screens. Run it after changing `apps/`.
 - Keyboard logic is in `apps/web/src/entry.ts` and saving in `apps/web/src/client.ts`. Both are free of React, so test them directly.
 - Screens run by shortcut use `keepKeysFree` from `apps/web/src/keys.ts`. Nothing but a text field or dialog may keep focus, or the keys stop working.
 - Graphics never animate by themselves: no CSS transitions, animations or timers in `packages/graphics`. Movement comes only from the `timing` prop, so video export can draw any frame.

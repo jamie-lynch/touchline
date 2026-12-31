@@ -1,12 +1,17 @@
 import { parseArgs } from 'node:util'
 import {
   applyCorrections,
+  cardRows,
   deriveMatch,
   describeEvent,
   formatClock,
   formatMinute,
+  headlineScore,
   possessionShare,
+  resultText,
   sportOf,
+  sports,
+  type Sport,
   type MatchEvent,
 } from '@touchline/core'
 import { asLive, fixtures } from '@touchline/fixtures'
@@ -21,9 +26,10 @@ const { positionals, values } = parseArgs({
 })
 const name = positionals[0]
 const speed = Number(values.speed)
-if ((name !== 'rugby' && name !== 'football') || !(speed > 0)) {
+const isSport = (n = ''): n is Sport['id'] => Object.hasOwn(sports, n)
+if (!isSport(name) || !(speed > 0)) {
   console.error(
-    'Usage: npm run replay -- rugby|football [--server http://localhost:8080] [--speed 60 | --finished]',
+    `Usage: npm run replay -- ${Object.keys(sports).join('|')} [--server http://localhost:8080] [--speed 60 | --finished]`,
   )
   process.exit(1)
 }
@@ -76,23 +82,22 @@ for (const [i, e] of events.entries()) {
   }
   const text = describe(e)
   if (!text) continue
-  const { score } = deriveMatch(setup, events.slice(0, i + 1))
+  const standing = deriveMatch(setup, events.slice(0, i + 1))
   const minute = formatMinute(sport, e.period, e.clockMs)
   console.log(
-    `${formatClock(e.clockMs).padStart(6)} ${minute.padStart(7)}  ${`${score.home}-${score.away}`.padStart(5)}  ${text}`,
+    `${formatClock(e.clockMs).padStart(6)} ${minute.padStart(7)}  ${resultText(sport, standing).padStart(12)}  ${text}`,
   )
 }
 
 const final = deriveMatch(setup, events)
 const row = (label: string, h: number | string, a: number | string) =>
   console.log(`${String(h).padStart(5)}  ${label.padEnd(20)} ${a}`)
-console.log(`\n${home.name} ${final.score.home}-${final.score.away} ${away.name}`)
+console.log(`\n${headlineScore(setup, final)}`)
 if (final.shootout)
   console.log(`Penalties: ${final.shootout.home.scored}-${final.shootout.away.scored}`)
 console.log()
 const share = possessionShare(final)
 if (share) row('Possession', `${share.home}%`, `${share.away}%`)
 for (const s of final.stats) row(s.label, s.values.home, s.values.away)
-row('Yellow cards', final.cards.home.yellow, final.cards.away.yellow)
-row('Red cards', final.cards.home.red, final.cards.away.red)
+for (const c of cardRows(sport, final)) row(c.label, c.values.home, c.values.away)
 for (const w of final.warnings) console.log(`Warning: ${w.message}`)

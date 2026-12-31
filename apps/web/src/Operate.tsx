@@ -7,7 +7,11 @@ import {
   playedMs,
   playerCount,
   possessionShare,
+  parseClock,
   readClock,
+  resultText,
+  showClock,
+  cardRows,
   sportOf,
   type FactEvent,
   type Team,
@@ -191,9 +195,8 @@ function Desk({ client, match }: { client: MatchClient; match: Snapshot }) {
           )}
           <section>
             <h2>Players</h2>
-            {pad(sport.subKey, 'Substitution')}
-            {pad(sport.cardKeys.yellow, 'Yellow card')}
-            {pad(sport.cardKeys.red, 'Red card')}
+            {pad(sport.subKey, sport.subName)}
+            {Object.values(sport.cards).map((c) => pad(c.key, c.label))}
           </section>
           <section>
             <h2>Match</h2>
@@ -223,16 +226,7 @@ function Desk({ client, match }: { client: MatchClient; match: Snapshot }) {
                 values: share && { home: `${share.home}%`, away: `${share.away}%` },
               },
               ...state.stats,
-              {
-                id: 'yellow',
-                label: 'Yellow cards',
-                values: { home: state.cards.home.yellow, away: state.cards.away.yellow },
-              },
-              {
-                id: 'red',
-                label: 'Red cards',
-                values: { home: state.cards.home.red, away: state.cards.away.red },
-              },
+              ...cardRows(sport, state),
             ].map((s) => (
               <tr key={s.id}>
                 <td>{s.values?.home ?? '–'}</td>
@@ -283,11 +277,10 @@ function Scoreboard({
   const [error, setError] = useState('')
 
   const setClock = () => {
-    const m = /^(\d{1,3}):([0-5]\d)$/.exec(fixing!.trim())
-    const toMs = m ? (Number(m[1]) * 60 + Number(m[2])) * 1000 : NaN
-    if (!m) return setError('Use minutes and seconds, like 23:42')
+    const toMs = parseClock(sport, state.clock.period, fixing!)
+    if (toMs === null) return setError('Use minutes and seconds, like 23:42')
     if (period && toMs < period.startMs)
-      return setError(`${period.label} starts at ${formatClock(period.startMs)}`)
+      return setError(`${period.label} starts at ${showClock(sport, period.id, period.startMs)}`)
     client.log([{ id: newId(), body: { type: 'clockSet', toMs } }])
     setFixing(undefined)
   }
@@ -302,7 +295,7 @@ function Scoreboard({
           {count < sport.playersPerSide && <b>{count} players</b>}
           {bins.map((s) => (
             <span key={s.eventId}>
-              {s.player ? `No. ${s.player}` : 'Sin bin'} back in{' '}
+              {s.player ? `No. ${s.player}` : 'A player'} back in{' '}
               {formatClock(s.untilPlayedMs! - played + 999)}
             </span>
           ))}
@@ -330,17 +323,18 @@ function Scoreboard({
       </div>
       {side('home')}
       <div className="score" data-testid="score">
-        {state.score.home}–{state.score.away}
+        {resultText(sport, state)}
         {state.shootout && (
           <small>
-            Pens {state.shootout.home.scored}–{state.shootout.away.scored}
+            {sport.periods.find((p) => p.shootout)!.short} {state.shootout.home.scored}–
+            {state.shootout.away.scored}
           </small>
         )}
       </div>
       {side('away')}
       <div className="time">
         <div className={state.clock.running ? 'clock' : 'clock stopped'} data-testid="clock">
-          {formatClock(reading)}
+          {showClock(sport, state.clock.period, reading)}
         </div>
         <div>
           <span>{period?.label ?? 'Not started'}</span>
@@ -355,7 +349,11 @@ function Scoreboard({
           </span>
         </div>
         {state.clock.open && !period?.shootout && fixing === undefined && (
-          <button onClick={() => (setError(''), setFixing(formatClock(reading)))}>Fix clock</button>
+          <button
+            onClick={() => (setError(''), setFixing(showClock(sport, state.clock.period, reading)))}
+          >
+            Fix clock
+          </button>
         )}
         {fixing !== undefined && (
           <form
@@ -441,7 +439,7 @@ function Lineup({
         <button tabIndex={-1} disabled={!active} onClick={() => onPick(team, n)}>
           <b>{n}</b>
           {squad.find((p) => p.number === n)?.name ?? 'Unknown'}
-          {s && <em>{s.untilPlayedMs === null ? 'sent off' : 'sin bin'}</em>}
+          {s && <em>{s.untilPlayedMs === null ? 'sent off' : 'suspended'}</em>}
         </button>
       </li>
     )

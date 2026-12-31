@@ -18,7 +18,7 @@ async function start(database = ':memory:') {
 }
 type App = Awaited<ReturnType<typeof start>>
 
-async function create(app: App, name: 'rugby' | 'football' = 'rugby') {
+async function create(app: App, name: keyof typeof fixtures = 'rugby') {
   const { id: _, ...payload } = fixtures[name].setup
   const res = await app.inject({ method: 'POST', url: '/api/matches', payload })
   expect(res.statusCode).toBe(201)
@@ -66,6 +66,23 @@ it('checks team sheets and fixes the sport once play has started', async () => {
   setup.teams.home.squad[1]!.number = 1
   const bad = await app.inject({ method: 'POST', url: '/api/matches', payload: setup })
   expect(bad.json().errors).toContain('teams.home.squad: Two players wear 1')
+
+  const hockey = await create(app, 'hockey')
+  const shorter = () =>
+    app.inject({
+      method: 'PUT',
+      url: `/api/matches/${hockey}`,
+      payload: { ...fixtures.hockey.setup, id: undefined, settings: { periodMs: 600_000 } },
+    })
+  expect((await shorter()).statusCode).toBe(200)
+  const other = await create(app, 'hockey')
+  await send(app, other, fixtures.hockey.events[0]!)
+  const late = await app.inject({
+    method: 'PUT',
+    url: `/api/matches/${other}`,
+    payload: { ...fixtures.hockey.setup, id: undefined, settings: { periodMs: 600_000 } },
+  })
+  expect(late.json().errors[0]).toMatch(/length of each period/)
 
   const id = await create(app)
   const { id: _f, ...asFootball } = fixtures.football.setup

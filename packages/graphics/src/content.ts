@@ -1,17 +1,24 @@
 import {
   activeSuspensions,
+  cardRows,
   formatClock,
   formatMinute,
   opponent,
   playedMs,
   playerCount,
+  resultText,
   scorers,
+  secondCardName,
+  showClock,
+  sideScore,
   possessionShare,
   sportOf,
   type CaptionCue,
+  type CardKind,
   type FullCue,
   type MatchSetup,
   type MatchState,
+  type Standing,
   type Team,
   type TeamSheet,
 } from '@touchline/core'
@@ -24,7 +31,7 @@ export interface Match {
 }
 
 export interface BugContent {
-  teams: Record<Team, { shortName: string; colour: string; score: number; note: string }>
+  teams: Record<Team, { shortName: string; colour: string; score: string; note: string }>
   clock: string
   added: string
   phase: string
@@ -38,7 +45,7 @@ export type CaptionContent =
       number?: number
       title: string
       detail: string
-      card?: 'yellow' | 'red'
+      card?: CardKind
       result?: string
     }
   | { kind: 'sub'; colour: string; team: string; on: string; off: string }
@@ -52,7 +59,7 @@ export interface TimelineRow {
   text: string
   /** Score after it, for scores. */
   score?: string
-  card?: 'yellow' | 'red'
+  card?: CardKind
 }
 
 type Side = Pick<TeamSheet, 'name' | 'shortName' | 'colour'>
@@ -60,19 +67,19 @@ export type FullContent =
   | {
       kind: 'score'
       phase: string
-      teams: Record<Team, Side & { score: number; scorers: { label: string; names: string }[] }>
+      teams: Record<Team, Side & { score: string; scorers: { label: string; names: string }[] }>
       pens: string
     }
   | {
       kind: 'stats'
       phase: string
-      teams: Record<Team, Side & { score: number }>
+      teams: Record<Team, Side & { score: string }>
       rows: { label: string; home: string; away: string; share: number }[]
     }
   | {
       kind: 'timeline'
       phase: string
-      teams: Record<Team, Side & { score: number }>
+      teams: Record<Team, Side & { score: string }>
       rows: TimelineRow[]
       pens: string
     }
@@ -87,12 +94,16 @@ export type FullContent =
 export function phase({ setup, state }: Pick<Match, 'setup' | 'state'>): string {
   const period = sportOf(setup).periods.find((p) => p.id === state.clock.period)
   if (!period) return ''
-  if (state.finished && !period.shootout && period.breakShort !== 'AET') return 'FT'
+  // Golden point can finish in either half of extra time.
+  if (state.finished && !period.shootout) return period.extra ? 'AET' : 'FT'
   return state.clock.open ? period.short : period.breakShort
 }
 
 const pens = ({ shootout }: MatchState) =>
   shootout ? `${shootout.home.scored}–${shootout.away.scored}` : ''
+
+const shootoutLine = (setup: MatchSetup, state: MatchState) =>
+  state.shootout ? `${sportOf(setup).periods.find((p) => p.shootout)!.label} ${pens(state)}` : ''
 
 export function bugContent({ setup, state, clockMs }: Match): BugContent {
   const sport = sportOf(setup)
@@ -110,7 +121,7 @@ export function bugContent({ setup, state, clockMs }: Match): BugContent {
     return {
       shortName: setup.teams[t].shortName,
       colour: setup.teams[t].colour,
-      score: state.score[t],
+      score: sideScore(sport, state, t),
       note: missing > 0 ? `${sport.playersPerSide - missing} players${timer}` : '',
     }
   }
@@ -119,7 +130,7 @@ export function bugContent({ setup, state, clockMs }: Match): BugContent {
   const ticking = open && period && !period.shootout
   return {
     teams: { home: side('home'), away: side('away') },
-    clock: ticking ? formatClock(split ? end : clockMs) : '',
+    clock: ticking ? showClock(sport, id, split ? end : clockMs) : '',
     added: ticking && split ? `+${formatClock(clockMs - end)}` : '',
     phase: phase({ setup, state }),
     pens: pens(state),
@@ -131,7 +142,7 @@ export function captionContent({ setup, state }: Match, cue: CaptionCue): Captio
   if (cue.type === 'name') return { kind: 'name', title: cue.name, detail: cue.role }
   const entry = state.timeline.find((t) => t.event.id === cue.eventId)
   if (!entry) return null
-  const { event, score, secondYellow } = entry
+  const { event, secondCard } = entry
   const sport = sportOf(setup)
   const team = setup.teams[event.team]
   const name = (n: number) => team.squad.find((p) => p.number === n)?.name ?? `Number ${n}`
@@ -147,11 +158,9 @@ export function captionContent({ setup, state }: Match, cue: CaptionCue): Captio
   const what =
     event.type === 'score'
       ? sport.scores[event.kind]!.label
-      : secondYellow
-        ? 'Second yellow, sent off'
-        : event.kind === 'red'
-          ? 'Red card'
-          : 'Yellow card'
+      : secondCard
+        ? `${sentence(secondCardName(sport).replace(' card', ''))}, sent off`
+        : sport.cards[event.kind]!.label
   const minute = formatMinute(sport, event.period, event.clockMs)
   const listed = team.squad.some((p) => p.number === event.player)
   return {
@@ -162,15 +171,16 @@ export function captionContent({ setup, state }: Match, cue: CaptionCue): Captio
     title: known ? name(event.player!) : team.name,
     detail: known ? `${what}, ${team.name} ${minute}` : `${what} ${minute}`,
     ...(event.type === 'card'
-      ? { card: event.kind === 'red' || secondYellow ? ('red' as const) : ('yellow' as const) }
+      ? { card: secondCard ? ('red' as const) : event.kind }
       : {
-          result: `${setup.teams.home.shortName} ${score.home}–${score.away} ${setup.teams.away.shortName}`,
+          result: standing(setup, entry),
         }),
   }
 }
 
 export function fullContent(match: Match, cue: FullCue): FullContent {
   const { setup, state } = match
+  const sport = sportOf(setup)
   const { home, away } = setup.teams
   const side = ({ name, shortName, colour }: TeamSheet): Side => ({ name, shortName, colour })
   switch (cue.type) {
@@ -189,21 +199,29 @@ export function fullContent(match: Match, cue: FullCue): FullContent {
         kind: 'score',
         phase: phase(match),
         teams: {
-          home: { ...side(home), score: state.score.home, scorers: scorers(setup, state, 'home') },
-          away: { ...side(away), score: state.score.away, scorers: scorers(setup, state, 'away') },
+          home: {
+            ...side(home),
+            score: sideScore(sport, state, 'home'),
+            scorers: scorers(setup, state, 'home'),
+          },
+          away: {
+            ...side(away),
+            score: sideScore(sport, state, 'away'),
+            scorers: scorers(setup, state, 'away'),
+          },
         },
-        pens: pens(state),
+        pens: shootoutLine(setup, state),
       }
     case 'timeline':
       return {
         kind: 'timeline',
         phase: phase(match),
         teams: {
-          home: { ...side(home), score: state.score.home },
-          away: { ...side(away), score: state.score.away },
+          home: { ...side(home), score: sideScore(sport, state, 'home') },
+          away: { ...side(away), score: sideScore(sport, state, 'away') },
         },
         rows: timelineRows(match),
-        pens: pens(state),
+        pens: shootoutLine(setup, state),
       }
     case 'stats': {
       const share = possessionShare(state, state.clock.running ? match.clockMs : undefined)
@@ -217,40 +235,47 @@ export function fullContent(match: Match, cue: FullCue): FullContent {
         kind: 'stats',
         phase: phase(match),
         teams: {
-          home: { ...side(home), score: state.score.home },
-          away: { ...side(away), score: state.score.away },
+          home: { ...side(home), score: sideScore(sport, state, 'home') },
+          away: { ...side(away), score: sideScore(sport, state, 'away') },
         },
         rows: [
           ...(share ? [row('Possession', share.home, share.away, '%')] : []),
           // Nothing recorded for either side usually means it wasn't being logged.
-          ...state.stats
+          ...[...state.stats, ...cardRows(sport, state)]
             .filter((s) => s.values.home + s.values.away > 0)
             .map((s) => row(s.label, s.values.home, s.values.away)),
-          ...(['yellow', 'red'] as const)
-            .filter((c) => state.cards.home[c] + state.cards.away[c] > 0)
-            .map((c) =>
-              row(
-                c === 'yellow' ? 'Yellow cards' : 'Red cards',
-                state.cards.home[c],
-                state.cards.away[c],
-              ),
-            ),
         ],
       }
     }
   }
 }
 
+const sentence = (text: string) => text[0]!.toUpperCase() + text.slice(1)
+/** HAR 7–3 NOR, or HAR 1-12 NOR 0-13. */
+function standing(setup: MatchSetup, entry: Standing): string {
+  const sport = sportOf(setup)
+  const { home, away } = setup.teams
+  if (!sport.goalPoints) return `${home.shortName} ${resultText(sport, entry)} ${away.shortName}`
+  return `${home.shortName} ${sideScore(sport, entry, 'home')} ${away.shortName} ${sideScore(sport, entry, 'away')}`
+}
+
 /** More than this can't be read, so cards make way for scores. */
 const MOST_ROWS = 24
+/** Points in Gaelic games go sooner, to keep the goals large. */
+const MOST_WITH_POINTS = 14
 
 function timelineRows({ setup, state }: Match): TimelineRow[] {
   const sport = sportOf(setup)
   const rows: TimelineRow[] = []
-  for (const { event, score, secondYellow } of state.timeline) {
+  /** Points scored in a row by one side, shown together. */
+  const runs = new Map<TimelineRow, number>()
+  for (const entry of state.timeline) {
+    const { event, secondCard } = entry
     if (event.type === 'sub') continue
-    const result = `${score.home}–${score.away}`
-    if (event.type === 'score' && sport.scores[event.kind]!.follows) {
+    const result = resultText(sport, entry)
+    const minute = formatMinute(sport, event.period, event.clockMs)
+    const kind = event.type === 'score' ? sport.scores[event.kind]! : undefined
+    if (kind?.follows) {
       // A conversion shows as the score after its try, not as a row of its own.
       const first = rows.findLast((r) => r.score)
       if (first?.team === event.team) {
@@ -258,25 +283,31 @@ function timelineRows({ setup, state }: Match): TimelineRow[] {
         continue
       }
     }
-    const card = event.type === 'card' && (event.kind === 'red' || secondYellow ? 'red' : 'yellow')
-    const what = event.type === 'score' ? sport.scores[event.kind]!.label : ''
+    const last = rows.at(-1)
+    const run = last && runs.get(last)
+    if (kind?.minor && run && last.team === event.team) {
+      runs.set(last, run + kind.points)
+      Object.assign(last, { text: `${run + kind.points} points`, minute, score: result })
+      continue
+    }
     const { squad } = setup.teams[event.team]
     const who =
       event.player === undefined
         ? ''
         : (squad.find((p) => p.number === event.player)?.name ?? `Number ${event.player}`)
-    rows.push({
+    const card = event.type === 'card' ? (secondCard ? 'red' : event.kind) : undefined
+    const row: TimelineRow = {
       id: event.id,
-      team:
-        event.type === 'score' && sport.scores[event.kind]!.creditsOpponent
-          ? opponent(event.team)
-          : event.team,
-      minute: formatMinute(sport, event.period, event.clockMs),
-      text: [what, who].filter(Boolean).join(', ') || (card === 'red' ? 'Red card' : 'Yellow card'),
+      team: kind?.creditsOpponent ? opponent(event.team) : event.team,
+      minute,
+      text: [kind?.label, who].filter(Boolean).join(', ') || sport.cards[card!]!.label,
       ...(card ? { card } : { score: result }),
-    })
+    }
+    rows.push(row)
+    if (kind?.minor) runs.set(row, kind.points)
   }
-  return rows.length > MOST_ROWS ? rows.filter((r) => r.score) : rows
+  const main = rows.length > MOST_WITH_POINTS ? rows.filter((r) => !runs.has(r)) : rows
+  return main.length > MOST_ROWS ? main.filter((r) => r.score) : main
 }
 
 /** Black or white, whichever reads better on a team's colour. */

@@ -63,7 +63,10 @@ const appears = (locator: any) =>
 
 try {
   const home = await open()
-  check('starts with two finished matches', await appears(home.getByText('Football, set up')))
+  check(
+    'starts with a finished match in every sport',
+    await appears(home.getByText('Hurling, set up')),
+  )
   await home.screenshot({ path: `${out}/d1-home.png` })
 
   const review = await open('#/match/har-nor-rugby/review')
@@ -80,7 +83,8 @@ try {
   await review.getByText('Edited and saved').waitFor()
   check('an edited report is kept', (await report.inputValue()) === 'My own report')
 
-  await home.getByRole('button', { name: 'Play a rugby match' }).click()
+  await home.getByLabel('Sport').selectOption('Rugby union')
+  await home.getByRole('button', { name: 'Play a match' }).click()
   const [output] = await Promise.all([
     context.waitForEvent('page'),
     home.getByRole('link', { name: 'Open the output in another tab' }).click(),
@@ -97,10 +101,7 @@ try {
   check('the match goes on while moving around', await appears(home.getByText('Conversion, Okoro')))
   await home.getByRole('button', { name: 'All matches' }).click()
   await home.getByRole('button', { name: 'Stop playing' }).click()
-  check(
-    'playing can be stopped',
-    await appears(home.getByRole('button', { name: 'Play a rugby match' })),
-  )
+  check('playing can be stopped', await appears(home.getByRole('button', { name: 'Play a match' })))
 
   await home.getByRole('button', { name: 'New match' }).click()
   await home.locator('input[required], .names input').first().waitFor()
@@ -108,7 +109,7 @@ try {
   check('the back button works', await appears(home.getByText('Try the demo')))
 
   // Undoing the last entry of the finished rugby match puts it back in play.
-  const rugby = home.locator('.matches li', { hasText: 'Rugby' }).last()
+  const rugby = home.locator('.matches li', { hasText: 'Rugby union' }).last()
   await rugby.getByRole('button', { name: 'Operate' }).click()
   await home.getByText('Full time', { exact: true }).first().waitFor()
   await home.keyboard.press('Control+z')
@@ -121,10 +122,10 @@ try {
 
   const count = () => home.locator('.matches li').count()
   await home.locator('.matches li').first().waitFor()
-  check('the played match is listed', (await count()) === 3, await count())
+  check('the played match is listed', (await count()) === 7, await count())
   await home.getByRole('button', { name: 'Reset demo' }).click()
   await home.getByRole('button', { name: 'Yes, delete my matches' }).click()
-  await home.waitForFunction('document.querySelectorAll(".matches li").length === 2')
+  await home.waitForFunction('document.querySelectorAll(".matches li").length === 6')
   check('reset puts the starter matches back', true)
 
   const phone = await browser.newContext({ viewport: { width: 390, height: 800 } })

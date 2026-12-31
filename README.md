@@ -1,8 +1,8 @@
 # Touchline
 
-Live match data for rugby and football. One person logs the match as it happens, and every graphic, stat, highlight timecode and report is worked out from that one log.
+Live match data for rugby union, rugby league, football, hockey, Gaelic football and hurling. One person logs the match as it happens, and every graphic, stat, highlight timecode and report is worked out from that one log.
 
-**[Try the demo](https://touchline.jamielynch.co.uk)**. It runs entirely in your browser, with two finished matches and one that plays itself.
+**[Try the demo](https://touchline.jamielynch.co.uk)**. It runs entirely in your browser, with a finished match in every sport and one that plays itself.
 
 ![The graphics control page, with a try lined up in the preview and the score bug on air](docs/graphics.png)
 
@@ -10,12 +10,25 @@ The full plan is in [docs/plan.html](docs/plan.html). Open it in a browser.
 
 ## Progress
 
-1. **Rules and test matches: done.** Scoring, clock, cards, subs, possession and corrections for both sports.
+1. **Rules and test matches: done.** Scoring, clock, cards, subs, possession and corrections for each sport.
 2. **Server and operating screen: done.** Match setup, keyboard logging, corrections, offline queue, Docker.
 3. **Live graphics: done.** Score bug, captions, full-screen graphics, a control page, and a transparent output for OBS.
 4. **Review and clip list: done.** Sync marks, clip choices, late corrections, CSV and JSON export.
 5. **Stills and video: done.** Transparent PNG, ProRes 4444 and WebM files of any graphic.
 6. **Match report: done.** Written from the log, checked against it, and Claude can write a livelier one.
+
+## Sports
+
+|                 | Periods                              | Scores                                                     | Off the pitch             |
+| --------------- | ------------------------------------ | ---------------------------------------------------------- | ------------------------- |
+| Rugby union     | 2 × 40, extra time                   | Try 5, penalty try 7, conversion 2, penalty 3, drop goal 3 | Yellow 10 minutes         |
+| Rugby league    | 2 × 40, golden point                 | Try 4, conversion 2, penalty 2, drop goal 1 or 2           | Sin bin 10 minutes        |
+| Football        | 2 × 45, extra time, penalties        | Goal 1                                                     | Red only                  |
+| Hockey          | 4 × 15, shoot-out, clock counts down | Goal 1                                                     | Green 2 minutes, yellow 5 |
+| Gaelic football | 2 × 35, extra time, penalties        | Goal 3, point 1, two-pointer 2                             | Black 10 minutes          |
+| Hurling         | 2 × 35, extra time, penalties        | Goal 3, point 1                                            | Black 10 minutes          |
+
+Period length, substitutions and the longer suspension can be changed when setting up a match, because competitions differ. The rest is in `packages/core/src/sports.ts`.
 
 ## Run it
 
@@ -99,7 +112,7 @@ npm test
 npm run e2e                  # run both scripted matches through the real screens, saving screenshots/
 npm run e2e:report           # the match report, with a stand-in for Claude. Needs nothing running
 npm run replay -- rugby      # print a scripted match and its final stats
-npm run replay -- football --server http://localhost:8080 --speed 60   # play it in live
+npm run replay -- hockey --server http://localhost:8080 --speed 60   # play it in live
 ```
 
 `npm run e2e` needs Touchline running, and Playwright. Cloud sessions have it. Elsewhere, run `npm install --no-save playwright` and `npx playwright install chromium` first.

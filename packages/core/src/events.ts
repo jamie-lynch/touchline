@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { cardKinds } from './sports.ts'
 
 /** Fields every event carries, whatever it records. */
 const envelope = {
@@ -53,7 +54,7 @@ export const matchEventSchema = z.discriminatedUnion('type', [
   z.strictObject({
     ...envelope,
     type: z.literal('card'),
-    kind: z.enum(['yellow', 'red']),
+    kind: z.enum(cardKinds),
     team,
     player: player.optional(),
   }),
@@ -82,6 +83,7 @@ export type EventOf<T extends EventType> = Extract<MatchEvent, { type: T }>
 /** Events that record something, as opposed to correcting an earlier one. */
 export type FactEvent = Exclude<MatchEvent, { type: 'amend' | 'void' }>
 export type Team = z.infer<typeof team>
+export type PerTeam<T> = Record<Team, T>
 
 type DistributiveOmit<T, K extends PropertyKey> = T extends unknown ? Omit<T, K> : never
 type Stamp = 'id' | 'matchId' | 'seq' | 'at' | 'period' | 'clockMs'
