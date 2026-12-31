@@ -1,0 +1,12 @@
+{
+  "name": "@touchline/service",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "exports": "./src/index.ts",
+  "dependencies": {
+    "@touchline/core": "0.0.0",
+    "zod": "^4.6.7"
+  },
+  "sideEffects": false
+}

@@ -27,7 +27,7 @@ import {
   type Result,
 } from './entry.ts'
 import { keepKeysFree, typing } from './keys.ts'
-import { go } from './router.ts'
+import { go, href } from './router.ts'
 import { newId, useMatch, useNow } from './useMatch.ts'
 
 export function Operate({ id }: { id: string }) {
@@ -321,7 +321,7 @@ function Scoreboard({
         <button onClick={() => go('/')}>All matches</button>
         <button onClick={() => go(`/match/${setup.id}/setup`)}>Edit teams</button>
         <button onClick={() => go(`/match/${setup.id}/review`)}>Review</button>
-        <a href={`/match/${setup.id}/graphics`} target="_blank" rel="noreferrer">
+        <a href={href(`/match/${setup.id}/graphics`)} target="_blank" rel="noreferrer">
           Graphics control
         </a>
         <span role="status" className={match.waiting || !match.connected ? 'bad' : ''}>

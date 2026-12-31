@@ -11,13 +11,13 @@ import { Home } from './Home.tsx'
 import { Operate } from './Operate.tsx'
 import { Output } from './Output.tsx'
 import { Review } from './Review.tsx'
-import { go } from './router.ts'
+import { currentPath, go } from './router.ts'
 import { Setup } from './Setup.tsx'
 
 function App() {
-  const [path, setPath] = useState(location.pathname)
+  const [path, setPath] = useState(currentPath().pathname)
   useEffect(() => {
-    const update = () => setPath(location.pathname)
+    const update = () => setPath(currentPath().pathname)
     addEventListener('popstate', update)
     return () => removeEventListener('popstate', update)
   }, [])

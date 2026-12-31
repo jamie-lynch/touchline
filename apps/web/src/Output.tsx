@@ -1,5 +1,6 @@
 import { useEffect } from 'react'
 import { LiveStage, Monitor } from './LiveStage.tsx'
+import { currentPath } from './router.ts'
 import { useMatch } from './useMatch.ts'
 
 /**
@@ -8,10 +9,12 @@ import { useMatch } from './useMatch.ts'
  */
 export function Output({ id }: { id: string }) {
   const { client, match } = useMatch(id, true)
-  const pitch = new URLSearchParams(location.search).get('background') === 'pitch'
+  const pitch = currentPath().searchParams.get('background') === 'pitch'
   useEffect(() => {
-    document.documentElement.classList.add('output')
-    return () => document.documentElement.classList.remove('output')
-  }, [])
+    const { classList } = document.documentElement
+    classList.add('output')
+    classList.toggle('testing', pitch)
+    return () => classList.remove('output', 'testing')
+  }, [pitch])
   return <Monitor pitch={pitch}>{match && <LiveStage client={client} match={match} />}</Monitor>
 }

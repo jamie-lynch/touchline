@@ -8,10 +8,11 @@ import {
 } from '@touchline/core'
 import { captionContent } from '@touchline/graphics'
 import { useEffect, useRef, useState } from 'react'
+import { isDemo } from './backend.ts'
 import type { MatchClient, Snapshot } from './client.ts'
 import { keepKeysFree, typing } from './keys.ts'
 import { LiveStage, Monitor, StillStage } from './LiveStage.tsx'
-import { api, go } from './router.ts'
+import { api, go, href } from './router.ts'
 import { useMatch, useNow } from './useMatch.ts'
 
 export function Graphics({ id }: { id: string }) {
@@ -133,6 +134,7 @@ function Panel({ client, match }: { client: MatchClient; match: Snapshot }) {
   const events = state.timeline
     .toSorted((a, b) => b.event.seq - a.event.seq)
     .map(({ event }) => ({ event, cue: { type: 'event', eventId: event.id } as const }))
+  const output = href(`/match/${setup.id}/output`)
   const busy = air.caption !== null || air.full !== null
   return (
     <div className="control" onMouseDown={keepKeysFree}>
@@ -256,13 +258,27 @@ function Panel({ client, match }: { client: MatchClient; match: Snapshot }) {
           </label>
           <button>Preview name</button>
         </form>
-        <h2>Add to OBS</h2>
-        <p>
-          Add a browser source, 1920 by 1080, with this address:{' '}
-          <a href={`/match/${setup.id}/output`} target="_blank" rel="noreferrer">
-            {`${location.origin}/match/${setup.id}/output`}
-          </a>
-        </p>
+        <h2>{isDemo ? 'Output page' : 'Add to OBS'}</h2>
+        {isDemo ? (
+          <p>
+            <a
+              href={href(`/match/${setup.id}/output?background=pitch`)}
+              target="_blank"
+              rel="noreferrer"
+            >
+              Open the output in another tab
+            </a>{' '}
+            to see what goes to air. In the full version it has a clear background and is added to
+            OBS as a browser source.
+          </p>
+        ) : (
+          <p>
+            Add a browser source, 1920 by 1080, with this address:{' '}
+            <a href={output} target="_blank" rel="noreferrer">
+              {new URL(output, location.href).href}
+            </a>
+          </p>
+        )}
       </section>
     </div>
   )

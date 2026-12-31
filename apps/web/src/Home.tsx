@@ -1,18 +1,15 @@
-import { sportOf, type MatchSetup } from '@touchline/core'
+import { sportOf } from '@touchline/core'
+import type { MatchSummary } from '@touchline/service'
 import { useEffect, useState } from 'react'
+import { isDemo } from './backend.ts'
+import { Banner } from './demo/Banner.tsx'
 import { api, go } from './router.ts'
 
-export interface Summary {
-  setup: MatchSetup
-  createdAt: string
-  entries: number
-}
-
 export function Home() {
-  const [matches, setMatches] = useState<Summary[]>()
+  const [matches, setMatches] = useState<MatchSummary[]>()
   const [error, setError] = useState('')
   useEffect(() => {
-    api<Summary[]>('/matches').then(setMatches, (e: Error) => setError(e.message))
+    api<MatchSummary[]>('/matches').then(setMatches, (e: Error) => setError(e.message))
   }, [])
   return (
     <main className="page">
@@ -22,6 +19,7 @@ export function Home() {
           New match
         </button>
       </header>
+      {isDemo && <Banner />}
       {error && <p role="alert">{error}</p>}
       {matches?.length === 0 && <p>No matches yet. Set one up to start logging.</p>}
       <ul className="matches">

@@ -17,3 +17,5 @@ Plan: `docs/plan.html`. Progress: `README.md`.
 - The output page goes to air. It must never show a loading or error message.
 - What is on air, and the sync marks and clip choices, are stored separately from the event log, because they are choices and not match data.
 - Clips are placed by an entry's real time (`at`), unless its match time was corrected. Then the clock history decides. See `packages/core/src/video.ts`. Its expected timecodes are worked out by hand, so don't regenerate them from output.
+- API behaviour goes in `packages/service`, which runs both in Node and in the browser for the demo. `apps/server` only connects it to the network.
+- Links and page addresses go through `href` and `currentPath` in `apps/web/src/router.ts`, because the demo keeps its paths after a `#`. After changing `apps/web`, run `npm run e2e:demo` as well.

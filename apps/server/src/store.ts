@@ -8,15 +8,10 @@ import {
   type UnsavedEvent,
   type Video,
 } from '@touchline/core'
+import type { MatchStore, MatchSummary } from '@touchline/service'
 
-export interface MatchSummary {
-  setup: MatchSetup
-  createdAt: string
-  entries: number
-}
-
-/** Matches and their logs. Events are only ever added. */
-export class Store {
+/** Matches in an SQLite file. */
+export class Store implements MatchStore {
   #db: DatabaseSync
 
   constructor(path: string) {
@@ -87,7 +82,6 @@ export class Store {
       .map((r) => JSON.parse(r.body as string))
   }
 
-  /** Adds an event, or returns the stored copy if this one was sent before. */
   append(event: UnsavedEvent): { event: MatchEvent; added: boolean } {
     // One process with a synchronous driver, so nothing can slip in between these statements.
     const earlier = this.#db

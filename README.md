@@ -2,6 +2,10 @@
 
 Live match data for rugby and football. One person logs the match as it happens, and every graphic, stat, highlight timecode and report is worked out from that one log.
 
+**[Try the demo](https://jamie-lynch.github.io/touchline/)**. It runs entirely in your browser, with two finished matches and one that plays itself.
+
+![The graphics control page, with a try lined up in the preview and the score bug on air](docs/graphics.png)
+
 The full plan is in [docs/plan.html](docs/plan.html). Open it in a browser.
 
 ## Progress
@@ -68,15 +72,31 @@ npm run replay -- football --server http://localhost:8080 --speed 60   # play it
 
 `npm run e2e` needs Touchline running, and Playwright. Cloud sessions have it. Elsewhere, run `npm install --no-save playwright` and `npx playwright install chromium` first.
 
+## The demo
+
+The demo is the same app with the server's job done inside the page. Matches are kept in the browser's local storage, and open tabs keep each other up to date. OBS can't use it, because it has its own separate storage.
+
+```sh
+npm run build:demo           # writes apps/web/dist-demo, which any static host can serve
+npm run e2e:demo             # builds it and tests it as a visitor would use it
+```
+
+`.github/workflows/demo.yml` publishes it to GitHub Pages whenever `main` changes. It does nothing until Pages is turned on, under **Settings → Pages → Source → GitHub Actions**.
+
 ## Layout
 
 - `packages/core`: the rules. Sport settings, event types, and the function that turns a log into a match.
 - `packages/graphics`: the broadcast graphics, drawn at 1920 by 1080.
-- `packages/fixtures`: two scripted matches, with made-up teams, used by tests and replays.
+- `packages/service`: the API, used by the server and by the demo.
+- `packages/fixtures`: two scripted matches, with made-up teams, used by tests, replays and the demo.
 - `apps/server`: stores the log in SQLite and pushes changes to every open screen.
-- `apps/web`: the screens.
+- `apps/web`: the screens, and the demo's stand-in for the server.
 - `scripts`: command-line tools.
 
 ## How it works
 
 The log of events is the only thing stored. `deriveMatch(setup, events)` rebuilds everything else from it: score, stats, players on the pitch, possession and timeline. Mistakes are fixed by adding an `amend` or `void` event, never by editing or deleting. Anything unusual, such as too many subs, gives a warning but still counts.
+
+## Licence
+
+[MIT](LICENSE). The Barlow fonts are under the SIL Open Font License.

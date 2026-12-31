@@ -1,13 +1,14 @@
 import { useEffect, useState, useSyncExternalStore } from 'react'
-import { MatchClient, type Socket } from './client.ts'
+import { isDemo, openSocket, send } from './backend.ts'
+import { MatchClient } from './client.ts'
+import { browserStorage } from './demo/server.ts'
 
 const make = (matchId: string, watching: boolean) =>
   new MatchClient({
     matchId,
-    fetch: (url, init) => fetch(url, init),
-    openSocket: (path) =>
-      new WebSocket(`${location.origin.replace(/^http/, 'ws')}${path}`) as unknown as Socket,
-    storage: watching ? undefined : localStorage,
+    fetch: send,
+    openSocket,
+    storage: watching ? undefined : isDemo ? browserStorage() : localStorage,
   })
 
 /** Screens that never log anything pass watching, which keeps them out of the unsent queue. */

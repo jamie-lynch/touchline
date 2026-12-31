@@ -872,3 +872,27 @@ button:disabled {
     grid-template-columns: minmax(0, 1fr);
   }
 }
+
+/* Public demo */
+.demo {
+  background: var(--tint);
+  border-top: 8px solid var(--field);
+  padding: 16px 20px;
+  margin-bottom: 24px;
+}
+.demo h2 {
+  font-size: 26px;
+  margin-bottom: 6px;
+}
+.demo p {
+  max-width: 75ch;
+}
+.demo a,
+.control p a {
+  color: var(--field);
+  font-weight: 600;
+}
+/* Someone looking at the output in a browser, where the window is rarely 16 by 9. */
+html.output.testing body {
+  background: #0c1420;
+}

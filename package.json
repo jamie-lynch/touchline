@@ -18,7 +18,9 @@
     "build": "npm run build -w @touchline/web",
     "start": "node apps/server/src/main.ts",
     "dev": "npm run dev -w @touchline/web",
-    "e2e": "node scripts/e2e.ts && node scripts/e2e-graphics.ts && node scripts/e2e-review.ts"
+    "e2e": "node scripts/e2e.ts && node scripts/e2e-graphics.ts && node scripts/e2e-review.ts",
+    "build:demo": "npm run build:demo -w @touchline/web",
+    "e2e:demo": "npm run build:demo && node scripts/e2e-demo.ts"
   },
   "devDependencies": {
     "@types/node": "^26.6.12",
@@ -26,5 +28,9 @@
     "prettier": "^3.10.3",
     "typescript": "^7.1.2",
     "vitest": "^5.1.2"
+  },
+  "license": "MIT",
+  "overrides": {
+    "glob": "^15.0.20"
   }
 }
