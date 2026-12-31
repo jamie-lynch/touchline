@@ -179,7 +179,7 @@ describe('hockey match', () => {
     expect(m.report).toContain('Harbour beat Northgate 3–2 in a shoot-out after a 2–2 draw.')
   })
 
-  it('takes players off for two minutes or five, without adding cards up', () => {
+  it('takes players off for two, five or ten minutes, without adding cards up', () => {
     expect(m.state.cards).toEqual({
       home: { green: 0, yellow: 1, red: 0 },
       away: { green: 1, yellow: 1, red: 0 },
@@ -189,7 +189,9 @@ describe('hockey match', () => {
     // Off at 28:00 with two minutes of the second quarter left.
     expect(m.players('home', 'q3', 33 * MIN - 1)).toBe(10)
     expect(m.players('home', 'q3', 33 * MIN)).toBe(11)
-    expect(m.players('away', 'q4', 55 * MIN)).toBe(11)
+    // A ten-minute yellow at 50:00, counted with the other yellows.
+    expect(m.players('away', 'q4', 60 * MIN - 1)).toBe(10)
+    expect(m.players('away', 'q4', 60 * MIN)).toBe(11)
   })
 
   it('counts every kind of goal as a shot', () => {

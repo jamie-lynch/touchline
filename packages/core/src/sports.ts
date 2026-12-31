@@ -40,7 +40,8 @@ export interface ScoreKind {
   free?: boolean
 }
 
-export const cardKinds = ['green', 'yellow', 'black', 'red'] as const
+/** Mildest first. */
+export const cardKinds = ['green', 'yellow', 'longYellow', 'black', 'red'] as const
 export type CardKind = (typeof cardKinds)[number]
 
 export interface Card {
@@ -53,6 +54,8 @@ export interface Card {
   off?: number | 'bin' | 'match'
   /** The player is sent off if they already have one of these. */
   sendsOffAfter?: CardKind[]
+  /** The card actually shown, for one that only differs in length. */
+  countsAs?: CardKind
 }
 
 export interface Sport {
@@ -72,6 +75,8 @@ export interface Sport {
   /** Stats for display. Each adds up score kinds and tallies. */
   stats: { id: string; label: string; counts: string[] }[]
   cards: Partial<Record<CardKind, Card>>
+  /** A player's next card has to be a higher one than their last. */
+  cardsMustRise?: boolean
   /** What the 'bin' length is called when setting up a match. */
   binName: string
   subKey: string
@@ -427,15 +432,25 @@ const hockey: Sport = {
       off: 2 * MIN,
     },
     yellow: { ...yellow, phrase: 'shown a yellow card', off: 'bin' },
+    // The umpire chooses five or ten minutes each time.
+    longYellow: {
+      label: '10-minute yellow card',
+      plural: '10-minute yellow cards',
+      key: 'L',
+      phrase: 'shown a 10-minute yellow card',
+      off: 10 * MIN,
+      countsAs: 'yellow',
+    },
     red,
   },
+  cardsMustRise: true,
   binName: 'Yellow card',
   subKey: 'S',
   subName: 'Substitution',
   subsName: 'Substitutions',
   periodName: 'quarter',
   shootoutKeys: { scored: 'G', missed: 'X' },
-  // Five minutes is the least an umpire can give.
+  // For the shorter yellow. Competitions can agree their own.
   defaults: { maxSubs: null, sinBinMs: 5 * MIN, periodMs: 15 * MIN },
 }
 

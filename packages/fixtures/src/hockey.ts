@@ -24,7 +24,7 @@ export const hockeySetup: MatchSetup = {
   },
 }
 
-/** 2-2, Harbour winning the shoot-out 3-2. Covers four quarters, a player going back on and two lengths of suspension. */
+/** 2-2, Harbour winning the shoot-out 3-2. Covers four quarters, a player going back on and every length of suspension. */
 export const hockeyEvents = new MatchScript(hockeySetup, '2027-03-06T13:00:00.000Z')
   .start('q1')
   .at('0:00', ball('home'))
@@ -52,7 +52,7 @@ export const hockeyEvents = new MatchScript(hockeySetup, '2027-03-06T13:00:00.00
   .wait(2 * 60)
   .start('q4')
   .at('45:00', ball('home'))
-  .at('50:00', card('away', 'yellow', 6))
+  .at('50:00', card('away', 'longYellow', 6))
   .at('58:20', score('home', 'goal', 11), { type: 'highlight', note: 'Late equaliser' })
   .end('60:00')
   .wait(5 * 60)

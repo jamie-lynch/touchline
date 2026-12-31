@@ -1,6 +1,7 @@
 import { fixtures, MatchScript, ball, card, score, sub, tally } from '@touchline/fixtures'
 import { describe, expect, it } from 'vitest'
 import {
+  activeSuspensions,
   deriveMatch,
   eventErrors,
   formatClock,
@@ -324,4 +325,42 @@ it('rejects a card the sport does not have', () => {
   const [, green] = play().at('5:00', card('home', 'green', 7)).events
   expect(eventErrors(sports.rugby, green!)).toEqual(['Rugby union has no green card'])
   expect(eventErrors(sports.hockey, { ...green!, period: 'q1' })).toEqual([])
+})
+
+describe('hockey cards', () => {
+  const { setup } = fixtures.hockey
+  const start = () => new MatchScript(setup, kickOff).start('q1')
+
+  it('warns if a card is no higher than the last, but still counts it', () => {
+    const m = start()
+      .at('1:00', card('home', 'green', 7))
+      .at('5:00', card('home', 'green', 7))
+      .at('8:00', card('home', 'yellow', 7))
+    expect(codes(setup, m.events)).toEqual(['card-not-higher'])
+    expect(deriveMatch(setup, m.events).warnings[0]!.message).toBe(
+      'HAR 7 already has a green card, so this should be a higher one',
+    )
+    expect(deriveMatch(setup, m.events).cards.home).toEqual({ green: 2, yellow: 1, red: 0 })
+    // Both yellows are the same card, whichever length comes first.
+    m.at('14:00', card('home', 'longYellow', 7))
+    expect(codes(setup, m.events)).toEqual(['card-not-higher', 'card-not-higher'])
+  })
+
+  it('leaves out team cards with no player, and other players', () => {
+    const m = start()
+      .at('1:00', card('home', 'green', 7), card('home', 'green'), card('home', 'green'))
+      .at('2:00', card('home', 'green', 8), card('away', 'green', 7))
+      .at('5:00', card('home', 'red', 7))
+    expect(codes(setup, m.events)).toEqual([])
+  })
+
+  it('times a new card from when it is given, dropping what was left of the old one', () => {
+    const m = start()
+      .at('1:00', card('home', 'green', 7))
+      .at('2:00', card('home', 'yellow', 7))
+    const s = deriveMatch(setup, m.events)
+    expect(activeSuspensions(s, 2.5 * MIN).map((x) => x.untilPlayedMs)).toEqual([7 * MIN])
+    expect(playerCount(sports.hockey, s, 'home', 7 * MIN - 1)).toBe(10)
+    expect(playerCount(sports.hockey, s, 'home', 7 * MIN)).toBe(11)
+  })
 })
