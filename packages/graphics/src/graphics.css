@@ -1,0 +1,307 @@
+/* Broadcast graphics. No transitions or animations: movement comes from the props. */
+.tl-stage {
+  --tl-ink: #0b1420;
+  --tl-paper: #ffffff;
+  --tl-hot: #ff6a1f;
+  position: relative;
+  width: 1920px;
+  height: 1080px;
+  overflow: hidden;
+  color: var(--tl-ink);
+  font-family: 'Barlow Condensed', 'Arial Narrow', sans-serif;
+  font-weight: 700;
+  line-height: 1.1;
+  font-variant-numeric: tabular-nums;
+}
+.tl-stage * {
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0;
+  min-width: 0;
+}
+.tl-stage i,
+.tl-stage em {
+  font-style: normal;
+}
+.tl-bug {
+  position: absolute;
+  left: 96px;
+  top: 58px;
+}
+.tl-bar {
+  display: flex;
+  height: 66px;
+  font-size: 46px;
+}
+.tl-bar > span {
+  display: grid;
+  place-items: center;
+  padding: 0 20px;
+  white-space: nowrap;
+}
+.tl-team {
+  min-width: 118px;
+}
+.tl-points {
+  background: var(--tl-paper);
+  min-width: 78px;
+}
+.tl-points.tl-new {
+  background: var(--tl-hot);
+}
+.tl-clock {
+  background: var(--tl-ink);
+  color: var(--tl-paper);
+  min-width: 142px;
+}
+.tl-added {
+  background: var(--tl-hot);
+}
+.tl-notes {
+  display: flex;
+  gap: 6px;
+  margin-top: 6px;
+  min-height: 42px;
+  font-size: 28px;
+  font-weight: 600;
+}
+.tl-notes span {
+  background: var(--tl-ink);
+  color: var(--tl-paper);
+  padding: 5px 16px;
+}
+.tl-caption {
+  position: absolute;
+  left: 96px;
+  bottom: 84px;
+  max-width: 1300px;
+  display: grid;
+  justify-items: start;
+}
+.tl-title {
+  display: flex;
+  align-items: stretch;
+  height: 104px;
+  background: var(--tl-ink);
+  color: var(--tl-paper);
+  font-size: 72px;
+}
+.tl-title i {
+  min-width: 118px;
+  display: grid;
+  place-items: center;
+  padding: 0 18px;
+}
+.tl-title i.tl-thin {
+  min-width: 26px;
+  padding: 0;
+}
+.tl-title b {
+  align-self: center;
+  padding: 0 48px 0 30px;
+  white-space: nowrap;
+}
+.tl-title i.tl-on,
+.tl-title i.tl-off {
+  font-size: 40px;
+}
+.tl-on {
+  background: #19804a;
+}
+.tl-off {
+  background: #b3261e;
+}
+.tl-second {
+  height: 88px;
+  border-top: 3px solid #ffffff40;
+}
+.tl-detail {
+  display: flex;
+  align-items: center;
+  gap: 18px;
+  height: 62px;
+  padding: 0 30px;
+  background: var(--tl-paper);
+  font-size: 38px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+.tl-detail strong {
+  margin-left: 22px;
+  font-weight: 700;
+}
+.tl-chip {
+  width: 26px;
+  height: 36px;
+}
+.tl-card {
+  width: 27px;
+  height: 38px;
+  border-radius: 3px;
+}
+.tl-yellow {
+  background: #ffd21c;
+  outline: 2px solid var(--tl-ink);
+}
+.tl-red {
+  background: #d3140c;
+}
+.tl-full {
+  position: absolute;
+  left: 210px;
+  right: 210px;
+  top: 108px;
+  bottom: 108px;
+  display: grid;
+  grid-template-rows: 170px minmax(0, 1fr);
+  background: var(--tl-ink);
+  color: var(--tl-paper);
+}
+.tl-full header {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 150px 130px 150px minmax(0, 1fr);
+}
+.tl-full header > * {
+  display: grid;
+  place-items: center;
+  text-align: center;
+}
+.tl-full header strong {
+  background: var(--tl-paper);
+  color: var(--tl-ink);
+  font-size: 118px;
+}
+.tl-full header em {
+  background: var(--tl-paper);
+  color: var(--tl-ink);
+  font-size: 44px;
+  font-weight: 600;
+}
+/* These vary a lot in length, so the panel is only as tall as it needs to be. */
+.tl-score,
+.tl-lineup {
+  top: 50%;
+  bottom: auto;
+  max-height: 864px;
+  translate: 0 -50%;
+  grid-template-rows: 170px auto;
+}
+.tl-score .tl-body {
+  padding-bottom: 48px;
+}
+/* Keeps a white team apart from the score. */
+.tl-full header b:first-child:not(:only-child) {
+  border-right: 4px solid var(--tl-ink);
+}
+.tl-full header b:last-child:not(:only-child) {
+  border-left: 4px solid var(--tl-ink);
+}
+.tl-bar .tl-team {
+  box-shadow: inset -4px 0 var(--tl-ink);
+}
+.tl-bar .tl-team ~ .tl-team {
+  box-shadow: inset 4px 0 var(--tl-ink);
+}
+.tl-body {
+  padding: 36px 60px;
+  overflow: hidden;
+}
+.tl-score .tl-body {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 24px 80px;
+}
+.tl-score .tl-body p {
+  grid-column: 1 / -1;
+  text-align: center;
+  font-size: 46px;
+}
+.tl-full dl {
+  display: grid;
+  align-content: start;
+  gap: 22px;
+}
+.tl-full dl:last-child {
+  text-align: right;
+}
+.tl-full dt {
+  font-size: 32px;
+  font-weight: 600;
+  color: #b9c6d6;
+}
+.tl-full dd {
+  font-size: 36px;
+}
+.tl-stats .tl-body {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-evenly;
+  padding-block: 14px;
+}
+.tl-stats .tl-body > p {
+  text-align: center;
+}
+.tl-row {
+  display: grid;
+  grid-template-columns: 1fr auto 1fr;
+  align-items: baseline;
+}
+.tl-row b {
+  font-size: 1.2em;
+}
+.tl-row b:nth-of-type(2) {
+  text-align: right;
+}
+.tl-row span {
+  font-weight: 600;
+}
+.tl-row i {
+  grid-column: 1 / -1;
+  display: flex;
+  gap: 6px;
+  height: 0.38em;
+}
+.tl-row u {
+  display: block;
+  box-shadow: inset 0 0 0 2px #ffffff40;
+}
+.tl-lineup header {
+  display: block;
+}
+.tl-lineup header b {
+  height: 100%;
+}
+.tl-lineup ol {
+  list-style: none;
+  columns: 3;
+  column-gap: 60px;
+}
+.tl-lineup li {
+  display: flex;
+  align-items: center;
+  gap: 24px;
+  height: 84px;
+  break-inside: avoid;
+  border-bottom: 2px solid #ffffff30;
+  font-size: 42px;
+}
+.tl-lineup li b {
+  min-width: 58px;
+  text-align: right;
+  color: #ffb287;
+}
+.tl-lineup li span {
+  white-space: nowrap;
+}
+.tl-lineup .tl-body {
+  padding-top: 24px;
+}
+.tl-lineup p {
+  margin-top: 26px;
+  font-size: 30px;
+  font-weight: 600;
+  line-height: 1.35;
+}
+.tl-lineup p b {
+  color: #ffb287;
+}

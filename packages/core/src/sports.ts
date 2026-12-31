@@ -3,6 +3,9 @@ const MIN = 60_000
 export interface Period {
   id: string
   label: string
+  /** For the score bug, during the period and in the break after it. */
+  short: string
+  breakShort: string
   /** Clock reading when the period kicks off. */
   startMs: number
   /** Scheduled length. Play past this is added time. */
@@ -13,6 +16,7 @@ export interface Period {
 
 export interface ScoreKind {
   label: string
+  plural: string
   key: string
   points: number
   /** Points go to the other team, as with an own goal. */
@@ -28,6 +32,8 @@ export interface Sport {
   name: string
   periods: Period[]
   playersPerSide: number
+  /** On screen, hold the clock at the end of a period and count added time separately. */
+  separateAddedTime: boolean
   scores: Record<string, ScoreKind>
   /** One-key team counts. */
   tallies: Record<string, { label: string; key: string }>
@@ -35,6 +41,7 @@ export interface Sport {
   stats: { id: string; label: string; counts: string[] }[]
   cardKeys: { yellow: string; red: string }
   subKey: string
+  shootoutKeys?: { scored: string; missed: string }
   defaults: MatchSettings
 }
 
@@ -59,18 +66,53 @@ const rugby: Sport = {
   id: 'rugby',
   name: 'Rugby union',
   periods: [
-    { id: 'first', label: 'First half', startMs: 0, lengthMs: 40 * MIN },
-    { id: 'second', label: 'Second half', startMs: 40 * MIN, lengthMs: 40 * MIN },
-    { id: 'extraFirst', label: 'Extra time, first half', startMs: 80 * MIN, lengthMs: 10 * MIN },
-    { id: 'extraSecond', label: 'Extra time, second half', startMs: 90 * MIN, lengthMs: 10 * MIN },
+    {
+      id: 'first',
+      label: 'First half',
+      short: '1st',
+      breakShort: 'HT',
+      startMs: 0,
+      lengthMs: 40 * MIN,
+    },
+    {
+      id: 'second',
+      label: 'Second half',
+      short: '2nd',
+      breakShort: 'FT',
+      startMs: 40 * MIN,
+      lengthMs: 40 * MIN,
+    },
+    {
+      id: 'extraFirst',
+      label: 'Extra time, first half',
+      short: 'ET1',
+      breakShort: 'ET HT',
+      startMs: 80 * MIN,
+      lengthMs: 10 * MIN,
+    },
+    {
+      id: 'extraSecond',
+      label: 'Extra time, second half',
+      short: 'ET2',
+      breakShort: 'AET',
+      startMs: 90 * MIN,
+      lengthMs: 10 * MIN,
+    },
   ],
   playersPerSide: 15,
+  separateAddedTime: false,
   scores: {
-    try: { label: 'Try', key: 'T', points: 5 },
-    penaltyTry: { label: 'Penalty try', key: 'E', points: 7, teamAward: true },
-    conversion: { label: 'Conversion', key: 'C', points: 2, follows: 'try' },
-    penaltyGoal: { label: 'Penalty', key: 'P', points: 3 },
-    dropGoal: { label: 'Drop goal', key: 'D', points: 3 },
+    try: { label: 'Try', plural: 'Tries', key: 'T', points: 5 },
+    penaltyTry: {
+      label: 'Penalty try',
+      plural: 'Penalty tries',
+      key: 'E',
+      points: 7,
+      teamAward: true,
+    },
+    conversion: { label: 'Conversion', plural: 'Conversions', key: 'C', points: 2, follows: 'try' },
+    penaltyGoal: { label: 'Penalty', plural: 'Penalties', key: 'P', points: 3 },
+    dropGoal: { label: 'Drop goal', plural: 'Drop goals', key: 'D', points: 3 },
   },
   tallies: {
     tackle: { label: 'Tackle', key: 'K' },
@@ -101,17 +143,54 @@ const football: Sport = {
   id: 'football',
   name: 'Football',
   periods: [
-    { id: 'first', label: 'First half', startMs: 0, lengthMs: 45 * MIN },
-    { id: 'second', label: 'Second half', startMs: 45 * MIN, lengthMs: 45 * MIN },
-    { id: 'extraFirst', label: 'Extra time, first half', startMs: 90 * MIN, lengthMs: 15 * MIN },
-    { id: 'extraSecond', label: 'Extra time, second half', startMs: 105 * MIN, lengthMs: 15 * MIN },
-    { id: 'shootout', label: 'Penalty shoot-out', startMs: 120 * MIN, lengthMs: 0, shootout: true },
+    {
+      id: 'first',
+      label: 'First half',
+      short: '1st',
+      breakShort: 'HT',
+      startMs: 0,
+      lengthMs: 45 * MIN,
+    },
+    {
+      id: 'second',
+      label: 'Second half',
+      short: '2nd',
+      breakShort: 'FT',
+      startMs: 45 * MIN,
+      lengthMs: 45 * MIN,
+    },
+    {
+      id: 'extraFirst',
+      label: 'Extra time, first half',
+      short: 'ET1',
+      breakShort: 'ET HT',
+      startMs: 90 * MIN,
+      lengthMs: 15 * MIN,
+    },
+    {
+      id: 'extraSecond',
+      label: 'Extra time, second half',
+      short: 'ET2',
+      breakShort: 'AET',
+      startMs: 105 * MIN,
+      lengthMs: 15 * MIN,
+    },
+    {
+      id: 'shootout',
+      label: 'Penalty shoot-out',
+      short: 'Pens',
+      breakShort: 'Pens',
+      startMs: 120 * MIN,
+      lengthMs: 0,
+      shootout: true,
+    },
   ],
   playersPerSide: 11,
+  separateAddedTime: true,
   scores: {
-    goal: { label: 'Goal', key: 'G', points: 1 },
-    penaltyGoal: { label: 'Penalty', key: 'P', points: 1 },
-    ownGoal: { label: 'Own goal', key: 'O', points: 1, creditsOpponent: true },
+    goal: { label: 'Goal', plural: 'Goals', key: 'G', points: 1 },
+    penaltyGoal: { label: 'Penalty', plural: 'Penalties', key: 'P', points: 1 },
+    ownGoal: { label: 'Own goal', plural: 'Own goals', key: 'O', points: 1, creditsOpponent: true },
   },
   tallies: {
     shotOnTarget: { label: 'Shot on target', key: 'T' },
@@ -139,6 +218,7 @@ const football: Sport = {
   ],
   cardKeys: { yellow: 'Y', red: 'R' },
   subKey: 'S',
+  shootoutKeys: { scored: 'G', missed: 'X' },
   defaults: { maxSubs: 5, sinBinMs: null },
 }
 

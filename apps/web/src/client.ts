@@ -1,0 +1,229 @@
+import {
+  deriveMatch,
+  offAir,
+  readClock,
+  type LiveMessage,
+  type MatchEvent,
+  type MatchSetup,
+  type MatchState,
+  type OnAir,
+  type UnsavedEvent,
+} from '@touchline/core'
+import type { Draft } from './entry.ts'
+
+export interface Snapshot {
+  setup: MatchSetup
+  /** Saved events, then those still waiting, in order. */
+  events: MatchEvent[]
+  state: MatchState
+  air: OnAir
+  waiting: number
+  connected: boolean
+  /** Entries the server refused, which should never happen but must not vanish silently. */
+  refused: string[]
+}
+
+export interface Socket {
+  onmessage: ((m: { data: string }) => void) | null
+  onclose: (() => void) | null
+  close(): void
+}
+
+export interface ClientOptions {
+  matchId: string
+  fetch: (url: string, init: RequestInit) => Promise<Response>
+  openSocket: (path: string) => Socket
+  /** Unsent entries are kept here, so they survive a reload. Leave out for screens that only watch. */
+  storage?: Pick<Storage, 'getItem' | 'setItem' | 'removeItem' | 'key' | 'length'>
+  localTime?: () => Date
+  retryMs?: number
+}
+
+interface Waiting {
+  order: number
+  event: UnsavedEvent
+}
+
+/**
+ * Keeps one match up to date. New entries show at once, are saved in the browser, and are sent
+ * in order until the server confirms them.
+ */
+export class MatchClient {
+  #o: Required<Omit<ClientOptions, 'storage'>> & Pick<ClientOptions, 'storage'>
+  #setup: MatchSetup | undefined
+  #saved = new Map<string, MatchEvent>()
+  #waiting: Waiting[]
+  #refused: string[] = []
+  #connected = false
+  #snapshot: Snapshot | undefined
+  #subscribers = new Set<() => void>()
+  #socket: Socket | undefined
+  #timers = new Set<ReturnType<typeof setTimeout>>()
+  #air = offAir
+  /** How far this computer's clock is behind the server's. */
+  #offset = 0
+  #sending = false
+  #open = false
+
+  constructor(options: ClientOptions) {
+    this.#o = { localTime: () => new Date(), retryMs: 1000, ...options }
+    this.#waiting = this.#load()
+  }
+
+  open() {
+    this.#open = true
+    this.#connect()
+    void this.#send()
+  }
+
+  close() {
+    this.#open = false
+    // A socket reports closing late, by which time a new one may be open.
+    if (this.#socket) this.#socket.onclose = this.#socket.onmessage = null
+    this.#socket?.close()
+    this.#connected = false
+    for (const t of this.#timers) clearTimeout(t)
+    this.#timers.clear()
+  }
+
+  subscribe = (fn: () => void) => {
+    this.#subscribers.add(fn)
+    return () => void this.#subscribers.delete(fn)
+  }
+
+  /** undefined until the match has loaded. */
+  snapshot = (): Snapshot | undefined => this.#snapshot
+
+  /** The time by the server's clock, so screens on different computers show the same match clock. */
+  now = (): Date => new Date(this.#o.localTime().getTime() + this.#offset)
+
+  log(drafts: Draft[]) {
+    for (const { id, body, at } of drafts) {
+      if (!this.#snapshot) return
+      const now = this.now()
+      const { clock } = this.#snapshot.state
+      const event = {
+        ...body,
+        id,
+        matchId: this.#o.matchId,
+        at: now.toISOString(),
+        period: at ? at.period : clock.period,
+        clockMs: at ? at.clockMs : Math.floor(readClock(clock, now)),
+      } as UnsavedEvent
+      const order = Math.max(now.getTime(), (this.#waiting.at(-1)?.order ?? 0) + 1)
+      const item = { order, event }
+      this.#waiting.push(item)
+      // One key per entry, so two tabs can't overwrite each other's queue.
+      this.#o.storage?.setItem(this.#prefix + id, JSON.stringify(item))
+      this.#changed()
+    }
+    void this.#send()
+  }
+
+  get #prefix() {
+    return `touchline:waiting:${this.#o.matchId}:`
+  }
+
+  #load(): Waiting[] {
+    const { storage } = this.#o
+    const found: Waiting[] = []
+    if (!storage) return found
+    for (let i = 0; i < storage.length; i++) {
+      const key = storage.key(i)!
+      if (key.startsWith(this.#prefix)) found.push(JSON.parse(storage.getItem(key)!))
+    }
+    return found.sort((a, b) => a.order - b.order)
+  }
+
+  #settle(id: string) {
+    this.#waiting = this.#waiting.filter((w) => w.event.id !== id)
+    this.#o.storage?.removeItem(this.#prefix + id)
+  }
+
+  #receive(event: MatchEvent) {
+    this.#saved.set(event.id, event)
+    this.#settle(event.id)
+  }
+
+  #changed() {
+    if (this.#setup) {
+      const saved = [...this.#saved.values()].sort((a, b) => a.seq - b.seq)
+      const last = saved.at(-1)?.seq ?? 0
+      const waiting = this.#waiting.map((w, i) => ({ ...w.event, seq: last + 1 + i }) as MatchEvent)
+      const events = [...saved, ...waiting]
+      this.#snapshot = {
+        setup: this.#setup,
+        events,
+        state: deriveMatch(this.#setup, events),
+        air: this.#air,
+        waiting: waiting.length,
+        connected: this.#connected,
+        refused: this.#refused,
+      }
+    }
+    for (const fn of this.#subscribers) fn()
+  }
+
+  #later(fn: () => void) {
+    const t = setTimeout(() => {
+      this.#timers.delete(t)
+      fn()
+    }, this.#o.retryMs)
+    this.#timers.add(t)
+  }
+
+  #connect() {
+    const socket = this.#o.openSocket(`/api/matches/${this.#o.matchId}/live`)
+    this.#socket = socket
+    socket.onmessage = ({ data }) => {
+      const message = JSON.parse(data) as LiveMessage
+      if (message.type === 'event') this.#receive(message.event)
+      else if (message.type === 'air') this.#air = message.air
+      else this.#setup = message.setup
+      if (message.type === 'sync') {
+        this.#air = message.air
+        const behind = Date.parse(message.now) - this.#o.localTime().getTime()
+        // Small differences are only the time the message took to arrive.
+        this.#offset = Math.abs(behind) > 500 ? behind : 0
+        this.#connected = true
+        for (const e of message.events) this.#receive(e)
+      }
+      this.#changed()
+    }
+    socket.onclose = () => {
+      this.#connected = false
+      this.#changed()
+      if (this.#open) this.#later(() => this.#connect())
+    }
+  }
+
+  async #send() {
+    if (this.#sending) return
+    this.#sending = true
+    while (this.#open && this.#waiting[0]) {
+      const { event } = this.#waiting[0]
+      try {
+        const res = await this.#o.fetch(`/api/matches/${this.#o.matchId}/events`, {
+          method: 'POST',
+          headers: { 'content-type': 'application/json' },
+          body: JSON.stringify(event),
+          signal: AbortSignal.timeout(5000),
+        })
+        if (res.ok) {
+          this.#receive(await res.json())
+        } else if (res.status === 400) {
+          const { errors } = (await res.json()) as { errors: string[] }
+          this.#refused = [...this.#refused, errors.join('. ')]
+          this.#settle(event.id)
+        } else throw new Error(`Server answered ${res.status}`)
+        this.#changed()
+      } catch {
+        // Offline, or the server is down. The entry stays queued.
+        this.#sending = false
+        if (this.#open) this.#later(() => void this.#send())
+        return
+      }
+    }
+    this.#sending = false
+  }
+}

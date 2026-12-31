@@ -1,30 +1,50 @@
+import { z } from 'zod'
 import type { Team } from './events.ts'
 import { sports, type MatchSettings, type Sport } from './sports.ts'
 
-export interface Player {
-  number: number
-  name: string
-}
+const player = z.strictObject({
+  number: z.int().min(1).max(99),
+  name: z.string().trim().min(1).max(60),
+})
 
-export interface TeamSheet {
-  name: string
-  shortName: string
-  colour: string
-  squad: Player[]
-  /** Shirt numbers that start the match. */
-  starters: number[]
-}
+const teamSheet = z
+  .strictObject({
+    name: z.string().trim().min(1, 'Enter a team name').max(60),
+    shortName: z.string().trim().min(1, 'Enter a short name').max(4, 'Use up to 4 letters'),
+    colour: z.string().regex(/^#[0-9a-f]{6}$/i, 'Use a colour like #b3122b'),
+    squad: z.array(player).max(60),
+    /** Shirt numbers that start the match. */
+    starters: z.array(z.int()),
+  })
+  .superRefine(({ squad, starters }, ctx) => {
+    const numbers = squad.map((p) => p.number)
+    const repeated = numbers.find((n, i) => numbers.indexOf(n) !== i)
+    if (repeated !== undefined)
+      ctx.addIssue({ code: 'custom', path: ['squad'], message: `Two players wear ${repeated}` })
+    if (new Set(starters).size !== starters.length || starters.some((n) => !numbers.includes(n)))
+      ctx.addIssue({ code: 'custom', path: ['starters'], message: 'Starters must be in the squad' })
+  })
 
-export interface MatchSetup {
-  id: string
-  sport: Sport['id']
-  teams: Record<Team, TeamSheet>
-  settings?: Partial<MatchSettings>
-}
+export const newMatchSchema = z.strictObject({
+  sport: z.enum(['rugby', 'football']),
+  teams: z.strictObject({ home: teamSheet, away: teamSheet }),
+  settings: z
+    .strictObject({
+      maxSubs: z.int().min(0).max(99),
+      sinBinMs: z.int().positive().nullable(),
+    })
+    .partial()
+    .optional(),
+})
 
-export const sportOf = (setup: MatchSetup): Sport => sports[setup.sport]
+export type NewMatch = z.infer<typeof newMatchSchema>
+export type MatchSetup = NewMatch & { id: string }
+export type TeamSheet = MatchSetup['teams'][Team]
+export type Player = TeamSheet['squad'][number]
 
-export const settingsOf = (setup: MatchSetup): MatchSettings => ({
+export const sportOf = (setup: Pick<MatchSetup, 'sport'>): Sport => sports[setup.sport]
+
+export const settingsOf = (setup: Pick<MatchSetup, 'sport' | 'settings'>): MatchSettings => ({
   ...sportOf(setup).defaults,
   ...setup.settings,
 })

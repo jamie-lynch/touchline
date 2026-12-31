@@ -1,0 +1,14 @@
+{
+  "name": "@touchline/graphics",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts",
+    "./graphics.css": "./src/graphics.css"
+  },
+  "dependencies": {
+    "@touchline/core": "0.0.0",
+    "react": "^19.3.1"
+  }
+}

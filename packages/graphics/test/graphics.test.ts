@@ -1,0 +1,160 @@
+import { changeAir, deriveMatch, offAir, type MatchEvent } from '@touchline/core'
+import { fixtures } from '@touchline/fixtures'
+import { describe, expect, it } from 'vitest'
+import { bugContent, captionContent, fullContent, textOn } from '../src/content.ts'
+import { advance, IN_MS, OUT_MS, reveal, settled, still, type Layer } from '../src/layer.ts'
+
+const MIN = 60_000
+/** The match as it stood after the last entry that passes the test, at a clock reading. */
+function at(sport: 'rugby' | 'football', until: (e: MatchEvent) => boolean, clockMs?: number) {
+  const { setup, events } = fixtures[sport]
+  const sofar = events.slice(0, events.findIndex(until) + 1)
+  const state = deriveMatch(setup, sofar)
+  return { setup, state, clockMs: clockMs ?? state.clock.readingMs }
+}
+const is =
+  (type: string, period: string, extra: object = {}) =>
+  (e: MatchEvent) =>
+    e.type === type &&
+    e.period === period &&
+    Object.entries(extra).every(([k, v]) => (e as Record<string, unknown>)[k] === v)
+
+describe('score bug', () => {
+  it('counts down the sin bin', () => {
+    const m = at('rugby', is('card', 'first'), 39 * MIN)
+    const bug = bugContent(m)
+    expect(bug.teams.home.note).toBe('14 players 9:00')
+    expect(bug.teams.away.note).toBe('')
+    expect(bug).toMatchObject({ clock: '39:00', phase: '1st', added: '' })
+  })
+
+  it('runs past 40 in rugby but holds at 45 in football', () => {
+    expect(bugContent(at('rugby', is('period', 'first'), 41 * MIN))).toMatchObject({
+      clock: '41:00',
+      added: '',
+    })
+    expect(bugContent(at('football', is('period', 'first'), 46.5 * MIN))).toMatchObject({
+      clock: '45:00',
+      added: '+1:30',
+    })
+  })
+
+  it('names each stage of the match', () => {
+    const stage = (until: (e: MatchEvent) => boolean) => bugContent(at('football', until)).phase
+    expect(bugContent(at('football', () => false)).phase).toBe('')
+    expect(stage(is('period', 'first', { action: 'end' }))).toBe('HT')
+    expect(stage(is('period', 'second', { action: 'end' }))).toBe('FT')
+    expect(stage(is('period', 'extraSecond', { action: 'end' }))).toBe('AET')
+    expect(bugContent(at('football', is('fullTime', 'shootout')))).toMatchObject({
+      phase: 'Pens',
+      pens: '4–3',
+      clock: '',
+    })
+    expect(bugContent(at('rugby', is('fullTime', 'second')))).toMatchObject({ phase: 'FT' })
+  })
+})
+
+describe('captions', () => {
+  const rugby = at('rugby', is('fullTime', 'second'))
+  const find = (m: typeof rugby, n: number) => m.state.timeline[n]!.event.id
+
+  it('shows the scorer, and the score at that moment', () => {
+    expect(captionContent(rugby, { type: 'event', eventId: find(rugby, 0) })).toMatchObject({
+      number: 14,
+      title: 'Reid',
+      detail: "Try, Harbour 10'",
+      result: 'HAR 5–0 NOR',
+    })
+  })
+
+  it('has nothing to show for a voided entry', () => {
+    const voided = [...rugby.state.voided][0]!
+    expect(captionContent(rugby, { type: 'event', eventId: voided })).toBeNull()
+  })
+
+  it('shows a second yellow as a sending off', () => {
+    const cards = rugby.state.timeline.filter((t) => t.secondYellow)
+    expect(captionContent(rugby, { type: 'event', eventId: cards[0]!.event.id })).toMatchObject({
+      card: 'red',
+      detail: "Second yellow, sent off, Northgate 71'",
+    })
+  })
+})
+
+describe('full screen', () => {
+  it('lists own goals under the team they counted for', () => {
+    const m = at('football', is('fullTime', 'shootout'))
+    const c = fullContent(m, { type: 'score' })
+    if (c.kind !== 'score') throw new Error()
+    expect(c.teams.home.scorers).toEqual([
+      { label: 'Goals', names: "Bell 13', Teale 119'" },
+      { label: 'Penalty', names: "Bell 64'" },
+    ])
+    expect(c.teams.away.scorers).toEqual([
+      { label: 'Goals', names: "Kerr 34', 98'" },
+      { label: 'Own goal', names: "Frost 45+2'" },
+    ])
+  })
+
+  it('leaves out stats nobody logged', () => {
+    const c = fullContent(at('football', is('fullTime', 'shootout')), { type: 'stats' })
+    if (c.kind !== 'stats') throw new Error()
+    expect(c.rows[0]).toMatchObject({ label: 'Possession', home: '59%', away: '41%' })
+    expect(c.rows.map((r) => r.label)).toContain('Corners')
+    const early = fullContent(at('football', is('period', 'first')), { type: 'stats' })
+    expect(early.kind === 'stats' && early.rows).toEqual([])
+  })
+})
+
+describe('motion', () => {
+  const show = (key: string, content = key) => ({ key, content })
+  const none: Layer<string> = settled(null)
+
+  it('swaps one graphic for another by way of an empty screen', () => {
+    let l = advance(none, show('a'), 0)
+    l = advance(l, show('b'), 5000)
+    expect(l).toMatchObject({ shown: { key: 'a' }, outAt: 5000 })
+    l = advance(l, show('b'), 5000 + OUT_MS - 1)
+    expect(l.shown?.key).toBe('a')
+    l = advance(l, show('b'), 5000 + OUT_MS)
+    expect(l).toMatchObject({ shown: { key: 'b' }, inAt: 5000 + OUT_MS, outAt: null })
+  })
+
+  it('updates in place, but freezes on the way out', () => {
+    let l = advance(none, show('a', 'Vale'), 0)
+    l = advance(l, show('a', 'Sharp'), 1000)
+    expect(l).toMatchObject({ shown: { content: 'Sharp' }, inAt: 0, outAt: null })
+    l = advance(l, null, 2000)
+    l = advance(l, show('a', 'Other'), 2100)
+    expect(l.shown?.content).toBe('Sharp')
+  })
+
+  it('runs from hidden to shown to hidden', () => {
+    expect(reveal({ t: 0, out: null })).toBe(0)
+    expect(reveal({ t: IN_MS, out: null }, 300)).toBe(1)
+    expect(reveal(still)).toBe(1)
+    expect(reveal({ t: 9999, out: OUT_MS })).toBe(0)
+    // Cleared before it finished arriving: no jump.
+    expect(reveal({ t: 200, out: 0 })).toBe(reveal({ t: 200, out: null }))
+  })
+})
+
+describe('on air', () => {
+  const now = new Date('2027-01-16T15:00:00.000Z')
+  const name = { type: 'name', name: 'Ann Ode', role: 'Commentator' } as const
+  it('shows either a caption or a full screen, never both', () => {
+    const caption = changeAir(offAir, { slot: 'caption', cue: name, holdMs: 8000 }, now)
+    expect(caption.caption?.until).toBe('2027-01-16T15:00:08.000Z')
+    const full = changeAir(caption, { slot: 'full', cue: { type: 'stats' } }, now)
+    expect(full).toMatchObject({ caption: null, full: { cue: { type: 'stats' } } })
+    expect(changeAir(full, { slot: 'caption', cue: name }, now).full).toBeNull()
+    expect(changeAir(full, { slot: 'caption', cue: null }, now).full).not.toBeNull()
+  })
+})
+
+it('puts readable text on any team colour', () => {
+  expect(textOn('#ffffff')).toBe('#0b1420')
+  expect(textOn('#ffd400')).toBe('#0b1420')
+  expect(textOn('#1c4fa3')).toBe('#ffffff')
+  expect(textOn('#000000')).toBe('#ffffff')
+})

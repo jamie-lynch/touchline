@@ -6,17 +6,23 @@
     "node": ">=22.18"
   },
   "workspaces": [
-    "packages/*"
+    "packages/*",
+    "apps/*"
   ],
   "scripts": {
     "test": "vitest run",
-    "typecheck": "tsc --noEmit",
+    "typecheck": "tsc --noEmit && tsc --noEmit -p apps/web",
     "format": "prettier --write .",
     "format:check": "prettier --check .",
-    "replay": "node scripts/replay.ts"
+    "replay": "node scripts/replay.ts",
+    "build": "npm run build -w @touchline/web",
+    "start": "node apps/server/src/main.ts",
+    "dev": "npm run dev -w @touchline/web",
+    "e2e": "node scripts/e2e.ts && node scripts/e2e-graphics.ts"
   },
   "devDependencies": {
     "@types/node": "^26.6.12",
+    "@types/ws": "^8.18.2",
     "prettier": "^3.10.3",
     "typescript": "^7.1.2",
     "vitest": "^5.1.2"

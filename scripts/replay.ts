@@ -1,17 +1,26 @@
+import { parseArgs } from 'node:util'
 import {
   applyCorrections,
   deriveMatch,
+  describeEvent,
   formatClock,
   formatMinute,
   possessionShare,
   sportOf,
   type MatchEvent,
 } from '@touchline/core'
-import { fixtures } from '@touchline/fixtures'
+import { asLive, fixtures } from '@touchline/fixtures'
 
-const name = process.argv[2]
-if (name !== 'rugby' && name !== 'football') {
-  console.error('Usage: npm run replay -- rugby|football')
+const { positionals, values } = parseArgs({
+  allowPositionals: true,
+  options: { server: { type: 'string' }, speed: { type: 'string', default: '60' } },
+})
+const name = positionals[0]
+const speed = Number(values.speed)
+if ((name !== 'rugby' && name !== 'football') || !(speed > 0)) {
+  console.error(
+    'Usage: npm run replay -- rugby|football [--server http://localhost:8080] [--speed 60]',
+  )
   process.exit(1)
 }
 const { setup, events } = fixtures[name]
@@ -19,45 +28,52 @@ const sport = sportOf(setup)
 const { home, away } = setup.teams
 
 function describe(e: MatchEvent): string | undefined {
-  const team = 'team' in e && e.team ? setup.teams[e.team] : undefined
-  const who = (n?: number) => team?.squad.find((p) => p.number === n)?.name ?? ''
-  switch (e.type) {
-    case 'period': {
-      const label = sport.periods.find((p) => p.id === e.period)?.label
-      return `${label} ${e.action === 'start' ? 'starts' : 'ends'}`
-    }
-    case 'score':
-      return `${team!.shortName}  ${sport.scores[e.kind]!.label} ${who(e.player)}`
-    case 'card':
-      return `${team!.shortName}  ${e.kind === 'red' ? 'Red' : 'Yellow'} card ${who(e.player)}`
-    case 'sub':
-      return `${team!.shortName}  ${who(e.on)} on for ${who(e.off)}`
-    case 'shootout':
-      return `${team!.shortName}  ${who(e.player)} ${e.scored ? 'scores' : 'misses'}`
-    case 'void':
-    case 'amend': {
-      const target = events.find((t) => t.id === e.target)!
-      const after = applyCorrections(sport, events.slice(0, events.indexOf(e) + 1))
-      const now = after.facts.find((f) => f.id === e.target)
-      return e.type === 'void'
-        ? `Voided: ${describe(target)}`
-        : `Corrected: ${describe(target)} -> ${now && describe(now)}`
-    }
-    case 'fullTime':
-      return 'Full time'
+  if (e.type === 'void' || e.type === 'amend') {
+    const target = events.find((t) => t.id === e.target)!
+    if (e.type === 'void') return `Voided: ${describe(target)}`
+    const after = applyCorrections(sport, events.slice(0, events.indexOf(e) + 1))
+    const now = after.facts.find((f) => f.id === e.target)
+    return `Corrected: ${describe(target)} -> ${now && describe(now)}`
   }
+  if (['tally', 'possession', 'clock', 'clockSet', 'highlight'].includes(e.type)) return
+  const team = 'team' in e && e.team ? `${setup.teams[e.team].shortName}  ` : ''
+  return team + describeEvent(setup, e)
 }
 
 console.log(`${home.name} v ${away.name}, ${sport.name}\n`)
-events.forEach((e, i) => {
+
+/** With --server, plays the match into a running Touchline instead of just printing it. */
+const post = async (path: string, body: unknown) => {
+  const res = await fetch(`${values.server}/api${path}`, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify(body),
+  })
+  if (!res.ok) throw new Error(`${res.status} ${await res.text()}`)
+  return res.json()
+}
+let matchId = ''
+if (values.server) {
+  const { id: _, ...newMatch } = setup
+  matchId = ((await post('/matches', newMatch)) as { id: string }).id
+  console.log(`Watch at ${values.server}/match/${matchId}/operate`)
+  console.log(`Graphics at ${values.server}/match/${matchId}/graphics\n`)
+}
+
+for (const [i, e] of events.entries()) {
+  if (values.server) {
+    const gap = i ? Date.parse(e.at) - Date.parse(events[i - 1]!.at) : 0
+    await new Promise((done) => setTimeout(done, gap / speed))
+    for (const live of asLive(name, i, new Date())) await post(`/matches/${matchId}/events`, live)
+  }
   const text = describe(e)
-  if (!text) return
+  if (!text) continue
   const { score } = deriveMatch(setup, events.slice(0, i + 1))
   const minute = formatMinute(sport, e.period, e.clockMs)
   console.log(
     `${formatClock(e.clockMs).padStart(6)} ${minute.padStart(7)}  ${`${score.home}-${score.away}`.padStart(5)}  ${text}`,
   )
-})
+}
 
 const final = deriveMatch(setup, events)
 const row = (label: string, h: number | string, a: number | string) =>
