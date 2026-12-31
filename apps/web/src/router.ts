@@ -1,5 +1,17 @@
+import { isDemo, send } from './backend.ts'
+
+/**
+ * The address of a page. GitHub Pages only serves files that exist, so the demo puts its paths
+ * after a #, which never reaches the server.
+ */
+export const href = (path: string): string => (isDemo ? `#${path}` : path)
+
+/** The page being shown, such as /match/abc/operate. */
+export const currentPath = (): URL =>
+  isDemo ? new URL(location.hash.slice(1) || '/', location.origin) : new URL(location.href)
+
 export function go(path: string) {
-  history.pushState(null, '', path)
+  history.pushState(null, '', href(path))
   dispatchEvent(new PopStateEvent('popstate'))
 }
 
@@ -7,7 +19,7 @@ export function go(path: string) {
 export async function api<T>(path: string, method = 'GET', body?: unknown): Promise<T> {
   let res: Response
   try {
-    res = await fetch(`/api${path}`, {
+    res = await send(`/api${path}`, {
       method,
       ...(body === undefined
         ? {}

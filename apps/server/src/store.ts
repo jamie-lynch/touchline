@@ -1,20 +1,17 @@
 import { DatabaseSync } from 'node:sqlite'
 import {
+  newVideo,
   offAir,
   type MatchEvent,
   type MatchSetup,
   type OnAir,
   type UnsavedEvent,
+  type Video,
 } from '@touchline/core'
+import type { MatchStore, MatchSummary } from '@touchline/service'
 
-export interface MatchSummary {
-  setup: MatchSetup
-  createdAt: string
-  entries: number
-}
-
-/** Matches and their logs. Events are only ever added. */
-export class Store {
+/** Matches in an SQLite file. */
+export class Store implements MatchStore {
   #db: DatabaseSync
 
   constructor(path: string) {
@@ -31,6 +28,10 @@ export class Store {
       CREATE TABLE IF NOT EXISTS on_air (
         match_id TEXT PRIMARY KEY REFERENCES matches(id),
         state TEXT NOT NULL
+      ) STRICT;
+      CREATE TABLE IF NOT EXISTS video (
+        match_id TEXT PRIMARY KEY REFERENCES matches(id),
+        body TEXT NOT NULL
       ) STRICT;
       CREATE TABLE IF NOT EXISTS events (
         match_id TEXT NOT NULL REFERENCES matches(id),
@@ -81,7 +82,6 @@ export class Store {
       .map((r) => JSON.parse(r.body as string))
   }
 
-  /** Adds an event, or returns the stored copy if this one was sent before. */
   append(event: UnsavedEvent): { event: MatchEvent; added: boolean } {
     // One process with a synchronous driver, so nothing can slip in between these statements.
     const earlier = this.#db
@@ -110,6 +110,20 @@ export class Store {
          ON CONFLICT (match_id) DO UPDATE SET state = excluded.state`,
       )
       .run(matchId, JSON.stringify(air))
+  }
+
+  video(matchId: string): Video {
+    const row = this.#db.prepare('SELECT body FROM video WHERE match_id = ?').get(matchId)
+    return row ? JSON.parse(row.body as string) : newVideo
+  }
+
+  setVideo(matchId: string, video: Video) {
+    this.#db
+      .prepare(
+        `INSERT INTO video (match_id, body) VALUES (?, ?)
+         ON CONFLICT (match_id) DO UPDATE SET body = excluded.body`,
+      )
+      .run(matchId, JSON.stringify(video))
   }
 
   close() {

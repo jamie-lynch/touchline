@@ -10,13 +10,14 @@ import { Graphics } from './Graphics.tsx'
 import { Home } from './Home.tsx'
 import { Operate } from './Operate.tsx'
 import { Output } from './Output.tsx'
-import { go } from './router.ts'
+import { Review } from './Review.tsx'
+import { currentPath, go } from './router.ts'
 import { Setup } from './Setup.tsx'
 
 function App() {
-  const [path, setPath] = useState(location.pathname)
+  const [path, setPath] = useState(currentPath().pathname)
   useEffect(() => {
-    const update = () => setPath(location.pathname)
+    const update = () => setPath(currentPath().pathname)
     addEventListener('popstate', update)
     return () => removeEventListener('popstate', update)
   }, [])
@@ -26,6 +27,7 @@ function App() {
   if (area === 'match' && id && page === 'setup') return <Setup key={id} id={id} />
   if (area === 'match' && id && page === 'operate') return <Operate key={id} id={id} />
   if (area === 'match' && id && page === 'graphics') return <Graphics key={id} id={id} />
+  if (area === 'match' && id && page === 'review') return <Review key={id} id={id} />
   if (area === 'match' && id && page === 'output') return <Output key={id} id={id} />
   return (
     <main className="page">

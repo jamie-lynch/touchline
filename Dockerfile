@@ -4,6 +4,7 @@ COPY package.json package-lock.json ./
 COPY packages/core/package.json packages/core/
 COPY packages/fixtures/package.json packages/fixtures/
 COPY packages/graphics/package.json packages/graphics/
+COPY packages/service/package.json packages/service/
 COPY apps/server/package.json apps/server/
 COPY apps/web/package.json apps/web/
 # The certificate is only needed behind a proxy that re-signs traffic, as in a cloud session.

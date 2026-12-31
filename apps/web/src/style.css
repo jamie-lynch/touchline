@@ -704,3 +704,195 @@ button:disabled {
     grid-template-columns: 1fr;
   }
 }
+
+/* Review */
+.review {
+  padding: 0 24px 60px;
+}
+.review > header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  margin: 0 -24px 18px;
+  padding: 12px 24px;
+  background: var(--deep);
+  color: #fff;
+}
+.review > header button {
+  color: var(--ink);
+}
+.review > header .bad {
+  background: var(--hot);
+  color: #1d0a00;
+  padding: 3px 10px;
+  border-radius: 4px;
+  font-weight: 600;
+}
+.review h1 {
+  font-size: 30px;
+  margin-right: auto;
+}
+.review h2 {
+  font-size: 24px;
+  margin-bottom: 8px;
+}
+.review .setup {
+  display: grid;
+  grid-template-columns: minmax(0, 2.2fr) minmax(0, 1fr) minmax(0, 1.2fr);
+  gap: 20px 36px;
+  margin-bottom: 26px;
+}
+.review .setup p {
+  color: var(--soft);
+  margin: 8px 0;
+}
+.review .setup [role='alert'] {
+  color: var(--bad);
+  flex-basis: 100%;
+  margin: 0;
+}
+.mark {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  gap: 12px;
+}
+.mark label:nth-child(1) {
+  flex: 1 1 220px;
+}
+.mark label:nth-child(2) {
+  flex: 0 0 140px;
+}
+.mark label:nth-child(3) {
+  flex: 1 1 190px;
+}
+.marks li {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 6px 0;
+  border-top: 1px solid var(--line);
+}
+.marks li:last-child {
+  border-bottom: 1px solid var(--line);
+  margin-bottom: 12px;
+}
+.marks b {
+  font: 700 22px/1.2 var(--narrow);
+  font-variant-numeric: tabular-nums;
+}
+.marks button {
+  margin-left: auto;
+}
+.bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 24px;
+  margin-bottom: 8px;
+}
+.bar h2 {
+  margin: 0;
+}
+.bar button {
+  margin-left: auto;
+}
+.scroll {
+  overflow-x: auto;
+}
+.clips {
+  width: 100%;
+  border-collapse: collapse;
+  font-variant-numeric: tabular-nums;
+}
+.clips th {
+  text-align: left;
+  font-weight: 600;
+  color: var(--soft);
+}
+.clips th,
+.clips td {
+  padding: 4px 10px;
+  border-bottom: 1px solid var(--line);
+  white-space: nowrap;
+}
+.clips td:nth-child(3) {
+  width: 34%;
+  min-width: 260px;
+  white-space: normal;
+}
+.clips input[type='checkbox'] {
+  width: 20px;
+  min-height: 20px;
+  accent-color: var(--field);
+  display: block;
+}
+.clips input[type='number'] {
+  width: 78px;
+  min-height: 34px;
+  padding: 2px 8px;
+}
+.clips .unused td {
+  color: var(--soft);
+}
+.clips em {
+  font-style: normal;
+  font-weight: 600;
+  background: var(--tint);
+  padding: 2px 8px;
+  border-radius: 3px;
+  margin-left: 6px;
+  display: inline-block;
+}
+.clips small {
+  color: var(--bad);
+  font-size: 14px;
+  margin-left: 10px;
+}
+/* Lines up the buttons with the labels beside them. */
+.clips td:nth-child(3) > * {
+  vertical-align: middle;
+}
+.entry-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 34px;
+  padding: 2px 8px 2px 0;
+  border-color: transparent;
+  text-align: left;
+}
+.entry-link i {
+  width: 8px;
+  height: 24px;
+}
+@media (max-width: 1000px) {
+  .review .setup {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+/* Public demo */
+.demo {
+  background: var(--tint);
+  border-top: 8px solid var(--field);
+  padding: 16px 20px;
+  margin-bottom: 24px;
+}
+.demo h2 {
+  font-size: 26px;
+  margin-bottom: 6px;
+}
+.demo p {
+  max-width: 75ch;
+}
+.demo a,
+.control p a {
+  color: var(--field);
+  font-weight: 600;
+}
+/* Someone looking at the output in a browser, where the window is rarely 16 by 9. */
+html.output.testing body {
+  background: #0c1420;
+}

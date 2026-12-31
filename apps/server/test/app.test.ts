@@ -1,7 +1,7 @@
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { deriveMatch, type LiveMessage, type MatchEvent } from '@touchline/core'
+import { deriveMatch, newVideo, type LiveMessage, type MatchEvent } from '@touchline/core'
 import { fixtures } from '@touchline/fixtures'
 import { afterEach, expect, it } from 'vitest'
 import { buildApp } from '../src/app.ts'
@@ -94,6 +94,33 @@ it('pushes the match, then each change, to live screens', async () => {
   expect(messages[1]).toMatchObject({ type: 'event', event: { seq: 2 } })
   expect(messages[2]).toMatchObject({ type: 'setup', setup: { id } })
   socket.close()
+})
+
+it('keeps sync marks and clip choices, and shares them with open screens', async () => {
+  const app = await start()
+  const id = await create(app)
+  await app.listen({ port: 0, host: '127.0.0.1' })
+  const { port } = app.server.address() as { port: number }
+  const listen = () => {
+    const socket = new WebSocket(`ws://127.0.0.1:${port}/api/matches/${id}/live`)
+    const messages: LiveMessage[] = []
+    socket.onmessage = (m) => messages.push(JSON.parse(m.data))
+    return { socket, messages }
+  }
+  const one = listen()
+  await expect.poll(() => one.messages[0]).toMatchObject({ type: 'sync', video: newVideo })
+  const put = (payload: object) =>
+    app.inject({ method: 'PUT', url: `/api/matches/${id}/video`, payload })
+  const mark = { eventId: 'a', timecode: '10:00:00:00', recording: 'Main' }
+  const video = { ...newVideo, marks: [mark], clips: { b: { use: false } } }
+  expect((await put(video)).statusCode).toBe(200)
+  await expect.poll(() => one.messages[1]).toEqual({ type: 'video', video })
+  const bad = await put({ ...video, marks: [{ ...mark, timecode: 'noon' }] })
+  expect(bad.statusCode).toBe(400)
+  const two = listen()
+  await expect.poll(() => two.messages[0]).toMatchObject({ type: 'sync', video })
+  one.socket.close()
+  two.socket.close()
 })
 
 it('keeps matches after a restart', async () => {

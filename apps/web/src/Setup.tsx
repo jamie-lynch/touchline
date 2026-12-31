@@ -10,7 +10,7 @@ import {
 } from '@touchline/core'
 import { fixtures } from '@touchline/fixtures'
 import { useEffect, useState } from 'react'
-import type { Summary } from './Home.tsx'
+import type { MatchSummary } from '@touchline/service'
 import { ApiError, api, go } from './router.ts'
 import { parseSquad, squadText } from './squad.ts'
 
@@ -52,7 +52,7 @@ export function Setup({ id }: { id?: string }) {
   const [sinBin, setSinBin] = useState('10')
   const [started, setStarted] = useState(false)
   const [ready, setReady] = useState(!id)
-  const [saved, setSaved] = useState<Summary[]>([])
+  const [saved, setSaved] = useState<MatchSummary[]>([])
   const [errors, setErrors] = useState<string[]>([])
   const [busy, setBusy] = useState(false)
   const sport = sports[sportId]
@@ -62,7 +62,7 @@ export function Setup({ id }: { id?: string }) {
     setMaxSubs(String(sports[next].defaults.maxSubs))
   }
   useEffect(() => {
-    api<Summary[]>('/matches').then(setSaved, () => {})
+    api<MatchSummary[]>('/matches').then(setSaved, () => {})
     if (!id) return
     api<{ setup: MatchSetup; events: unknown[] }>(`/matches/${id}`).then(
       ({ setup, events }) => {

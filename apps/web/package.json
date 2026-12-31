@@ -5,7 +5,8 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
-    "build": "vite build"
+    "build": "vite build",
+    "build:demo": "vite build --mode demo"
   },
   "dependencies": {
     "@fontsource/barlow": "^6.0.2",
@@ -14,7 +15,8 @@
     "@touchline/fixtures": "0.0.0",
     "@touchline/graphics": "0.0.0",
     "react": "^19.3.1",
-    "react-dom": "^19.3.1"
+    "react-dom": "^19.3.1",
+    "@touchline/service": "0.0.0"
   },
   "devDependencies": {
     "@types/react": "^19.3.4",
