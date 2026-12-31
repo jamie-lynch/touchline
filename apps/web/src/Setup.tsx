@@ -2,6 +2,7 @@ import {
   newMatchSchema,
   settingsOf,
   sports,
+  type MatchSettings,
   type MatchSetup,
   type NewMatch,
   type Sport,
@@ -50,16 +51,23 @@ export function Setup({ id }: { id?: string }) {
   const [form, setForm] = useState({ home: blank('#b3122b'), away: blank('#1c4fa3') })
   const [maxSubs, setMaxSubs] = useState(String(sports.rugby.defaults.maxSubs))
   const [sinBin, setSinBin] = useState('10')
+  const [period, setPeriod] = useState('40')
   const [started, setStarted] = useState(false)
   const [ready, setReady] = useState(!id)
   const [saved, setSaved] = useState<MatchSummary[]>([])
   const [errors, setErrors] = useState<string[]>([])
   const [busy, setBusy] = useState(false)
   const sport = sports[sportId]
+  const part = sport.periodName
 
+  const show = (s: MatchSettings) => {
+    setMaxSubs(String(s.maxSubs ?? ''))
+    if (s.sinBinMs) setSinBin(String(s.sinBinMs / 60_000))
+    setPeriod(String(s.periodMs / 60_000))
+  }
   const chooseSport = (next: Sport['id']) => {
     setSport(next)
-    setMaxSubs(String(sports[next].defaults.maxSubs))
+    show(sports[next].defaults)
   }
   useEffect(() => {
     api<MatchSummary[]>('/matches').then(setSaved, () => {})
@@ -69,8 +77,7 @@ export function Setup({ id }: { id?: string }) {
         const settings = settingsOf(setup)
         setSport(setup.sport)
         setForm({ home: toForm(setup.teams.home), away: toForm(setup.teams.away) })
-        setMaxSubs(String(settings.maxSubs))
-        if (settings.sinBinMs) setSinBin(String(settings.sinBinMs / 60_000))
+        show(settings)
         setStarted(events.length > 0)
         setReady(true)
       },
@@ -93,7 +100,10 @@ export function Setup({ id }: { id?: string }) {
       sport: sportId,
       teams: { home: toSheet(form.home, sport), away: toSheet(form.away, sport) },
       settings: {
-        maxSubs: maxSubs === '' ? NaN : Number(maxSubs),
+        ...(sport.defaults.maxSubs === null
+          ? {}
+          : { maxSubs: maxSubs === '' ? NaN : Number(maxSubs) }),
+        periodMs: Math.round(Number(period) * 60_000),
         ...(sport.defaults.sinBinMs === null
           ? {}
           : { sinBinMs: Math.round(Number(sinBin) * 60_000) }),
@@ -106,8 +116,10 @@ export function Setup({ id }: { id?: string }) {
           path[0] === 'teams'
             ? `${path[1] === 'home' ? 'Home' : 'Away'} team: ${message}`
             : path[1] === 'maxSubs'
-              ? 'Enter how many substitutions are allowed'
-              : 'Enter the sin bin length in minutes',
+              ? `Enter how many ${sport.subsName.toLowerCase()} are allowed`
+              : path[1] === 'periodMs'
+                ? `Enter how long each ${part} is, from 1 to 60 minutes`
+                : `Enter the ${sport.binName.toLowerCase()} length in minutes`,
         ),
       )
       return
@@ -157,18 +169,31 @@ export function Setup({ id }: { id?: string }) {
               ))}
             </fieldset>
             <label>
-              Substitutions allowed
+              Minutes in each {part}
               <input
                 type="number"
-                min="0"
-                max="99"
-                value={maxSubs}
-                onChange={(e) => setMaxSubs(e.target.value)}
+                min="1"
+                max="60"
+                disabled={started}
+                value={period}
+                onChange={(e) => setPeriod(e.target.value)}
               />
             </label>
+            {sport.defaults.maxSubs !== null && (
+              <label>
+                {sport.subsName} allowed
+                <input
+                  type="number"
+                  min="0"
+                  max="99"
+                  value={maxSubs}
+                  onChange={(e) => setMaxSubs(e.target.value)}
+                />
+              </label>
+            )}
             {sport.defaults.sinBinMs !== null && (
               <label>
-                Sin bin, minutes
+                {sport.binName}, minutes
                 <input
                   type="number"
                   min="1"

@@ -1,5 +1,5 @@
 /**
- * Logs both scripted matches in a real browser, using the keyboard as an operator would, then
+ * Logs every scripted matches in a real browser, using the keyboard as an operator would, then
  * checks the server ended up with the same match. Saves screenshots along the way.
  */
 import { mkdirSync } from 'node:fs'
@@ -7,10 +7,12 @@ import { createRequire } from 'node:module'
 import { isDeepStrictEqual } from 'node:util'
 import {
   deriveMatch,
+  resultText,
   sports,
   type MatchEvent,
   type MatchSetup,
   type MatchState,
+  type Sport,
 } from '@touchline/core'
 import { fixtures } from '@touchline/fixtures'
 
@@ -28,7 +30,7 @@ const check = (what: string, got: unknown, want: unknown) => {
   console.log(`FAIL  ${what}\n  got  ${JSON.stringify(got)}\n  want ${JSON.stringify(want)}`)
 }
 
-async function run(sport: 'rugby' | 'football') {
+async function run(sport: Sport['id']) {
   const { events, setup } = fixtures[sport]
   const s = sports[sport]
   const context = await browser.newContext({
@@ -46,7 +48,7 @@ async function run(sport: 'rugby' | 'football') {
 
   await page.clock.install({ time: new Date(Date.parse(events[0]!.at) - 60_000) })
   await page.goto(`${base}/new`)
-  await page.getByLabel(sport === 'rugby' ? 'Rugby union' : 'Football').check()
+  await page.getByLabel(s.name, { exact: true }).check()
   await page.getByRole('button', { name: 'Create match' }).click()
   check(`${sport}: asks for missing details`, await page.getByRole('alert').isVisible(), true)
   await page.getByRole('button', { name: 'Fill in sample teams' }).click()
@@ -95,7 +97,7 @@ async function run(sport: 'rugby' | 'football') {
         } else await keys(...number(e.player))
         break
       case 'card':
-        await keys(team, s.cardKeys[e.kind], ...number(e.player))
+        await keys(team, s.cards[e.kind]!.key, ...number(e.player))
         break
       case 'sub':
         await keys(team, s.subKey, ...number(e.off), ...number(e.on))
@@ -139,6 +141,7 @@ async function run(sport: 'rugby' | 'football') {
   await page.getByText('All saved').waitFor()
   await page.getByLabel('Show stats and clock').uncheck()
   if (sport === 'rugby') await shot('5-full-time')
+  else if (sport !== 'football') await shot(`s-${sport}-operating`)
 
   const saved = (await (await fetch(`${base}/api/matches/${id}`)).json()) as {
     setup: MatchSetup
@@ -146,6 +149,7 @@ async function run(sport: 'rugby' | 'football') {
   }
   const compare = (m: MatchState) => ({
     score: m.score,
+    goals: m.goals,
     winner: m.winner,
     shootout: m.shootout,
     stats: m.stats,
@@ -168,9 +172,25 @@ async function run(sport: 'rugby' | 'football') {
   check(
     `${sport}: score on screen`,
     (await page.getByTestId('score').innerText()).split('\n')[0],
-    `${want.score.home}–${want.score.away}`,
+    resultText(s, want),
   )
 
+  if (sport === 'hockey') {
+    // Zeller's goal at 20:10 is 9:50 on a clock that counts down.
+    await page.locator('.log li button', { hasText: 'Goal, Zeller' }).click()
+    const time = page.getByRole('dialog').getByLabel('Match clock')
+    check('hockey: edits show the time left', await time.inputValue(), '9:50')
+    await time.fill('8:00')
+    await page.getByRole('button', { name: 'Save' }).click()
+    await page.getByText('All saved').waitFor()
+    const { events: now } = (await (await fetch(`${base}/api/matches/${id}`)).json()) as {
+      events: MatchEvent[]
+    }
+    const goal = deriveMatch(setup, now).timeline.find(
+      ({ event }) => event.type === 'score' && event.kind === 'goal' && event.team === 'away',
+    )
+    check('hockey: a corrected time is saved as time played', goal?.event.clockMs, 22 * 60_000)
+  }
   if (sport === 'rugby') {
     await keys('Control+z')
     await page.getByText('Undone: Full time').waitFor()
@@ -194,7 +214,7 @@ async function run(sport: 'rugby' | 'football') {
 }
 
 try {
-  await Promise.all([run('rugby'), run('football')])
+  await Promise.all((Object.keys(sports) as Sport['id'][]).map(run))
 } finally {
   await browser.close()
 }

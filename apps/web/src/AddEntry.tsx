@@ -1,5 +1,6 @@
 import {
-  formatClock,
+  parseClock,
+  showClock,
   readClock,
   realTimeAt,
   sportOf,
@@ -43,9 +44,9 @@ export function AddEntry({
   const teamOnly = type === 'tally' || (type === 'score' && sport.scores[kind]?.teamAward)
 
   const save = () => {
-    const m = /^(\d{1,3}):([0-5]\d)$/.exec(time.trim())
-    if (!m) return setError('Enter the match clock in minutes and seconds, like 23:42')
-    const clockMs = (Number(m[1]) * 60 + Number(m[2])) * 1000
+    const clockMs = parseClock(sport, period.id, time)
+    if (clockMs === null)
+      return setError('Enter the match clock in minutes and seconds, like 23:42')
     const end =
       period.id === state.clock.period && state.clock.running
         ? readClock(state.clock, now())
@@ -53,7 +54,7 @@ export function AddEntry({
     // Anything outside would stretch the period, and move every sin bin after it.
     if (clockMs < period.startMs || clockMs > end)
       return setError(
-        `${period.label} ran from ${formatClock(period.startMs)} to ${formatClock(end)}`,
+        `${period.label} ran from ${showClock(sport, period.id, period.startMs)} to ${showClock(sport, period.id, end)}`,
       )
     if (type === 'sub' && (!player || !on)) return setError('Choose both players')
     if (type === 'sub' && player === on) return setError('A player can’t replace themselves')
@@ -123,9 +124,12 @@ export function AddEntry({
               ))}
             </optgroup>
             <optgroup label="Players">
-              <option value="sub:">Substitution</option>
-              <option value="card:yellow">Yellow card</option>
-              <option value="card:red">Red card</option>
+              <option value="sub:">{sport.subName}</option>
+              {Object.entries(sport.cards).map(([k, c]) => (
+                <option key={k} value={`card:${k}`}>
+                  {c.label}
+                </option>
+              ))}
             </optgroup>
             <optgroup label="Team stats">
               {Object.entries(sport.tallies).map(([k, t]) => (
@@ -192,7 +196,7 @@ export function AddEntry({
           Match clock
           <input
             id="add-time"
-            placeholder="23:42"
+            placeholder={showClock(sport, period.id, period.startMs + 9 * 60_000 + 42_000)}
             autoComplete="off"
             value={time}
             onChange={(e) => setTime(e.target.value)}

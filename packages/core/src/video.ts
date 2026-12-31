@@ -1,11 +1,11 @@
 import { z } from 'zod'
 import { applyCorrections } from './corrections.ts'
 import { describeEvent } from './describe.ts'
-import type { FactEvent, MatchEvent } from './events.ts'
-import { formatClock, formatMinute } from './format.ts'
+import type { FactEvent, MatchEvent, PerTeam } from './events.ts'
+import { showClock, formatMinute } from './format.ts'
 import { sportOf, type MatchSetup } from './match.ts'
 import type { Sport } from './sports.ts'
-import { deriveMatch, type PerTeam } from './state.ts'
+import { deriveMatch } from './state.ts'
 
 const DAY_S = 24 * 60 * 60
 
@@ -263,7 +263,7 @@ function cells(setup: MatchSetup, sport: Sport, { event: e, ...row }: LogRow): C
     Out: row.video?.out ?? '',
     Moment: row.video?.at ?? '',
     Minute: e.period ? formatMinute(sport, e.period, e.clockMs) : '',
-    Clock: e.period ? formatClock(e.clockMs) : '',
+    Clock: e.period ? showClock(sport, e.period, e.clockMs) : '',
     Period: sport.periods.find((p) => p.id === e.period)?.label ?? '',
     Team: side?.name ?? '',
     Action:
@@ -303,11 +303,12 @@ export function toCsv(setup: MatchSetup, rows: readonly LogRow[]): string {
 
 /** Everything about a match in one file: what was logged, and what was worked out from it. */
 export function toJson(setup: MatchSetup, events: readonly MatchEvent[], video: Video): string {
-  const { score, shootout, stats, cards, winner } = deriveMatch(setup, events)
+  const sport = sportOf(setup)
+  const { score, goals, shootout, stats, cards, winner } = deriveMatch(setup, events)
   return JSON.stringify(
     {
       match: setup,
-      result: { score, shootout, winner, stats, cards },
+      result: { score, ...(sport.goalPoints && { goals }), shootout, winner, stats, cards },
       video,
       log: videoLog(setup, events, video),
       events,

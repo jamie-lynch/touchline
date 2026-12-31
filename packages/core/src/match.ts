@@ -1,6 +1,6 @@
 import { z } from 'zod'
 import type { Team } from './events.ts'
-import { sports, type MatchSettings, type Sport } from './sports.ts'
+import { sports, withPeriodLength, type MatchSettings, type Sport } from './sports.ts'
 
 const player = z.strictObject({
   number: z.int().min(1).max(99),
@@ -26,12 +26,13 @@ const teamSheet = z
   })
 
 export const newMatchSchema = z.strictObject({
-  sport: z.enum(['rugby', 'football']),
+  sport: z.enum(Object.keys(sports) as Sport['id'][]),
   teams: z.strictObject({ home: teamSheet, away: teamSheet }),
   settings: z
     .strictObject({
       maxSubs: z.int().min(0).max(99),
       sinBinMs: z.int().positive().nullable(),
+      periodMs: z.int().min(60_000).max(3_600_000),
     })
     .partial()
     .optional(),
@@ -42,9 +43,18 @@ export type MatchSetup = NewMatch & { id: string }
 export type TeamSheet = MatchSetup['teams'][Team]
 export type Player = TeamSheet['squad'][number]
 
-export const sportOf = (setup: Pick<MatchSetup, 'sport'>): Sport => sports[setup.sport]
+const adjusted = new Map<string, Sport>()
+/** The rules for a match, with its own period length if that has been changed. */
+export function sportOf({ sport: id, settings }: Pick<MatchSetup, 'sport' | 'settings'>): Sport {
+  const sport = sports[id]
+  const ms = settings?.periodMs ?? sport.defaults.periodMs
+  if (ms === sport.defaults.periodMs) return sport
+  const key = `${id} ${ms}`
+  if (!adjusted.has(key)) adjusted.set(key, withPeriodLength(sport, ms))
+  return adjusted.get(key)!
+}
 
 export const settingsOf = (setup: Pick<MatchSetup, 'sport' | 'settings'>): MatchSettings => ({
-  ...sportOf(setup).defaults,
+  ...sports[setup.sport].defaults,
   ...setup.settings,
 })

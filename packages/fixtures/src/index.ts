@@ -1,4 +1,8 @@
 import { deriveMatch, type MatchEvent, type MatchSetup, type Sport } from '@touchline/core'
+import { gaelicEvents, gaelicSetup } from './gaelic.ts'
+import { hockeyEvents, hockeySetup } from './hockey.ts'
+import { hurlingEvents, hurlingSetup } from './hurling.ts'
+import { leagueEvents, leagueSetup } from './league.ts'
 import { footballEvents, footballSetup } from './football.ts'
 import { rugbyEvents, rugbySetup } from './rugby.ts'
 
@@ -6,7 +10,11 @@ export * from './script.ts'
 
 export const fixtures: Record<Sport['id'], { setup: MatchSetup; events: MatchEvent[] }> = {
   rugby: { setup: rugbySetup, events: rugbyEvents },
+  league: { setup: leagueSetup, events: leagueEvents },
   football: { setup: footballSetup, events: footballEvents },
+  hockey: { setup: hockeySetup, events: hockeyEvents },
+  gaelic: { setup: gaelicSetup, events: gaelicEvents },
+  hurling: { setup: hurlingSetup, events: hurlingEvents },
 }
 
 /**

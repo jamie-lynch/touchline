@@ -48,9 +48,9 @@ function start(): Demo {
   return running
 }
 
-/** Two finished matches, each with the video already lined up at kick-off. */
+/** A finished match in every sport, each with the video already lined up at kick-off. */
 function seed(store: BrowserStore) {
-  for (const { setup, events } of [fixtures.football, fixtures.rugby]) {
+  for (const { setup, events } of Object.values(fixtures).reverse()) {
     const marks = [{ eventId: events[0]!.id, timecode: '10:00:00:00', recording: 'Main camera' }]
     store.import(setup, events, { ...newVideo, marks })
   }

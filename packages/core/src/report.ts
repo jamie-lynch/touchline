@@ -1,11 +1,11 @@
 import { z } from 'zod'
 import { applyCorrections } from './corrections.ts'
 import { describeEvent } from './describe.ts'
-import { opponent, type EventOf, type MatchEvent, type Team } from './events.ts'
-import { formatClock, formatMinute } from './format.ts'
-import { settingsOf, sportOf, type MatchSetup } from './match.ts'
-import type { Period } from './sports.ts'
-import { deriveMatch, possessionShare, type MatchState, type PerTeam } from './state.ts'
+import { opponent, type EventOf, type MatchEvent, type PerTeam, type Team } from './events.ts'
+import { formatMinute, resultText, sideScore, type Standing } from './format.ts'
+import { sportOf, type MatchSetup } from './match.ts'
+import type { Period, Sport } from './sports.ts'
+import { deriveMatch, possessionShare, type MatchState } from './state.ts'
 
 /** A report someone has edited or had written. Until then it is worked out from the log. */
 export const savedReport = z.strictObject({
@@ -38,6 +38,7 @@ export function scorers(
   team: Team,
 ): { label: string; names: string }[] {
   const sport = sportOf(setup)
+  if (sport.goalPoints) return totals(setup, sport, state, team)
   return Object.entries(sport.scores).flatMap(([id, kind]) => {
     const by = kind.creditsOpponent ? opponent(team) : team
     const minutes = new Map<string, string[]>()
@@ -60,6 +61,40 @@ export function scorers(
   })
 }
 
+/** Scorers in Gaelic games, by how much each scored: "Reid 1-4 (0-2f), Dunn 0-3". */
+function totals(setup: MatchSetup, sport: Sport, state: MatchState, team: Team) {
+  const players = new Map<string, { goals: number; points: number; frees: number }>()
+  const own: string[] = []
+  for (const { event: e } of state.timeline) {
+    if (e.type !== 'score') continue
+    const kind = sport.scores[e.kind]!
+    if (kind.creditsOpponent) {
+      if (e.team !== team)
+        own.push(
+          `${playerName(setup, e.team, e.player)} ${formatMinute(sport, e.period, e.clockMs)}`.trim(),
+        )
+      continue
+    }
+    if (e.team !== team) continue
+    const name = playerName(setup, team, e.player) || 'Unnamed'
+    const total = players.get(name) ?? { goals: 0, points: 0, frees: 0 }
+    if (kind.points === sport.goalPoints) total.goals++
+    else total.points += kind.points
+    if (kind.free) total.frees += kind.points
+    players.set(name, total)
+  }
+  const worth = (t: { goals: number; points: number }) => t.goals * sport.goalPoints! + t.points
+  const names = [...players]
+    .toSorted(([, a], [, b]) => worth(b) - worth(a))
+    .map(([n, t]) => `${n} ${t.goals}-${t.points}${t.frees ? ` (0-${t.frees}f)` : ''}`)
+  return [
+    ...(names.length ? [{ label: 'Scorers', names: names.join(', ') }] : []),
+    ...(own.length
+      ? [{ label: own.length === 1 ? 'Own goal' : 'Own goals', names: own.join(', ') }]
+      : []),
+  ]
+}
+
 /** The whole report as Markdown, written from sentence templates. Empty if nothing has started. */
 export function writeReport(setup: MatchSetup, events: readonly MatchEvent[]): string {
   const story = tellStory(setup, events)
@@ -78,7 +113,10 @@ export function layOut(setup: MatchSetup, events: readonly MatchEvent[], story: 
     ...(share ? [['Possession', `${share.home}%`, `${share.away}%`]] : []),
   ]
   const lists = teams.flatMap((t) => {
-    const list = scorers(setup, state, t).map((s) => `${s.label}: ${s.names}`)
+    const list = scorers(setup, state, t).map((s) =>
+      // The heading above says so already.
+      s.label === 'Scorers' ? s.names : `${s.label}: ${s.names}`,
+    )
     return list.length ? [`**${plain(setup.teams[t].name)}** ${plain(list.join('. '))}.`] : []
   })
   return [
@@ -110,33 +148,36 @@ const longDate = (events: readonly MatchEvent[]) =>
 
 interface Moment {
   event: EventOf<'score' | 'card'>
-  before: PerTeam<number>
-  after: PerTeam<number>
+  before: Standing
+  after: Standing
   /** What followed it, as a conversion follows a try. */
   follow?: EventOf<'score'>
-  secondYellow?: boolean
+  secondCard?: boolean
 }
+
+const nil: Standing = { score: { home: 0, away: 0 }, goals: { home: 0, away: 0 } }
 
 /** Scores and cards in match order, with a score and its follow-up as one. */
 function moments(setup: MatchSetup, state: MatchState): Moment[] {
   const sport = sportOf(setup)
   const found: Moment[] = []
-  let before: PerTeam<number> = { home: 0, away: 0 }
-  for (const { event, score, secondYellow } of state.timeline) {
+  let before = nil
+  for (const { event, score, goals, secondCard } of state.timeline) {
+    const after = { score, goals }
     if (event.type === 'sub') continue
-    const follows = event.type === 'score' && sport.scores[event.kind]!.follows
+    const follows = event.type === 'score' ? sport.scores[event.kind]!.follows : undefined
     const last = found.findLast((m) => m.event.type === 'score')
     if (
       event.type === 'score' &&
       last?.event.type === 'score' &&
-      last.event.kind === follows &&
+      follows?.includes(last.event.kind) &&
       last.event.team === event.team &&
       !last.follow
     ) {
       last.follow = event
-      last.after = score
-    } else found.push({ event, before, after: score, secondYellow })
-    before = score
+      last.after = after
+    } else found.push({ event, before, after, secondCard })
+    before = after
   }
   return found
 }
@@ -146,18 +187,19 @@ function tellStory(setup: MatchSetup, events: readonly MatchEvent[]): Story | nu
   const state = deriveMatch(setup, events)
   const played = sport.periods.filter((p) => p.id in state.periodLengths)
   if (played.length === 0) return null
-  const { home, away } = setup.teams
   const all = moments(setup, state)
   const timed = played.filter((p) => !p.shootout)
   const scoreAfter = (p: Period) => {
     const upto = sport.periods.slice(0, sport.periods.indexOf(p) + 1).map((x) => x.id)
-    return all.findLast((m) => upto.includes(m.event.period!))?.after ?? { home: 0, away: 0 }
+    return all.findLast((m) => upto.includes(m.event.period!))?.after ?? nil
   }
 
   const paragraphs = [opening(setup, state, timed, scoreAfter)]
   for (const p of timed) {
     const here = all.filter((m) => m.event.period === p.id)
     const said = here.map((m) => sentence(setup, m, all)).filter(Boolean)
+    const minor = overTheBar(setup, here)
+    if (minor) said.push(minor)
     const over = !state.clock.open || state.clock.period !== p.id
     if (!here.some((m) => m.event.type === 'score'))
       said.push(`There ${over ? 'was' : 'has been'} no score in ${p.phrase}.`)
@@ -168,50 +210,81 @@ function tellStory(setup: MatchSetup, events: readonly MatchEvent[]): Story | nu
   }
   if (state.shootout) paragraphs.push(shootout(setup, events, state))
   return {
-    headline: `${home.name} ${state.score.home}–${state.score.away} ${away.name}`,
+    headline: headlineScore(setup, state),
     paragraphs: paragraphs.filter(Boolean),
   }
 }
 
-const leader = (s: PerTeam<number>): Team | null =>
+/** Harbour 24–19 Northgate, or Harbour 1-12 Northgate 0-13. */
+export function headlineScore(setup: MatchSetup, standing: Standing): string {
+  const sport = sportOf(setup)
+  const { home, away } = setup.teams
+  if (!sport.goalPoints) return `${home.name} ${resultText(sport, standing)} ${away.name}`
+  return `${home.name} ${sideScore(sport, standing, 'home')} ${away.name} ${sideScore(sport, standing, 'away')}`
+}
+
+/** Points are too many to tell one by one, so each period gets a count of them. */
+function overTheBar(setup: MatchSetup, here: Moment[]): string {
+  const sport = sportOf(setup)
+  const sum: PerTeam<number> = { home: 0, away: 0 }
+  for (const { event: e } of here)
+    if (e.type === 'score' && sport.scores[e.kind]!.minor)
+      sum[e.team] += sport.scores[e.kind]!.points
+  const most = sum.away > sum.home ? 'away' : 'home'
+  const least = opponent(most)
+  if (sum[most] === 0) return ''
+  const name = (t: Team) => setup.teams[t].name
+  return `Over the bar, ${name(most)} scored ${counted(sum[most], 'point')} and ${name(least)} ${sum[least] || 'none'}.`
+}
+const counted = (n: number, what: string) => `${n} ${what}${n === 1 ? '' : 's'}`
+
+const leader = ({ score: s }: Pick<Standing, 'score'>): Team | null =>
   s.home === s.away ? null : s.home > s.away ? 'home' : 'away'
 /** Leading side first, as it is said aloud. */
-const result = (s: PerTeam<number>) => `${Math.max(s.home, s.away)}–${Math.min(s.home, s.away)}`
+const result = (setup: MatchSetup, s: Standing) => {
+  const sport = sportOf(setup)
+  // "1-8 to 1-8" is hard to take in, though 2-5 to 1-8 is level too and needs both.
+  if (sport.goalPoints && !leader(s) && s.goals.home === s.goals.away)
+    return `${sideScore(sport, s, 'home')} each`
+  return resultText(sport, s, leader(s) ?? 'home')
+}
 
-function standing(setup: MatchSetup, s: PerTeam<number>): string {
+function standing(setup: MatchSetup, s: Standing): string {
   const t = leader(s)
-  return t ? `${setup.teams[t].name} led ${result(s)}` : `It was ${result(s)}`
+  return t ? `${setup.teams[t].name} led ${result(setup, s)}` : `It was ${result(setup, s)}`
 }
 
 function opening(
   setup: MatchSetup,
   state: MatchState,
   timed: Period[],
-  scoreAfter: (p: Period) => PerTeam<number>,
+  scoreAfter: (p: Period) => Standing,
 ): string {
-  const { score, winner, finished } = state
+  const { winner, finished } = state
   const name = (t: Team) => setup.teams[t].name
-  const ahead = leader(score)
+  const ahead = leader(state)
   if (!finished) {
     const last = timed.at(-1)
     const when = state.clock.open ? `in ${last?.phrase}` : `at ${last?.breakName}`
     return ahead
-      ? `${name(ahead)} lead ${name(opponent(ahead))} ${result(score)} ${when}.`
-      : `${name('home')} and ${name('away')} are level at ${result(score)} ${when}.`
+      ? `${name(ahead)} lead ${name(opponent(ahead))} ${result(setup, state)} ${when}.`
+      : `${name('home')} and ${name('away')} are level at ${result(setup, state)} ${when}.`
   }
   if (!winner || winner === 'draw')
-    return `${name('home')} and ${name('away')} drew ${result(score)}.`
+    return `${name('home')} and ${name('away')} drew ${result(setup, state)}.`
   const beat = `${name(winner)} beat ${name(opponent(winner))}`
   if (!ahead) {
     const s = state.shootout!
-    const kicks = result({ home: s.home.scored, away: s.away.scored })
-    return `${beat} ${kicks} on penalties after a ${result(score)} draw.`
+    const way = shootoutName(setup).includes('penalty') ? 'on penalties' : 'in a shoot-out'
+    const kicks = kicksText({ home: s.home.scored, away: s.away.scored })
+    return `${beat} ${kicks} ${way} after a ${result(setup, state)} draw.`
   }
-  const extra = timed.length > 2 ? ' after extra time' : ''
-  const half = timed.length > 1 ? scoreAfter(timed[0]!) : null
+  const extra = timed.some((p) => p.extra) ? ' after extra time' : ''
+  const interval = timed.length > 1 ? timed.find((p) => p.breakShort === 'HT') : undefined
+  const half = interval && scoreAfter(interval)
   const behind = half && leader(half) === opponent(winner)
-  const back = behind ? `, having trailed ${result(half)} at ${timed[0]!.breakName}` : ''
-  return `${beat} ${result(score)}${extra}${back}.`
+  const back = behind ? `, having trailed ${result(setup, half)} at ${interval!.breakName}` : ''
+  return `${beat} ${result(setup, state)}${extra}${back}.`
 }
 
 /** One score or card. Empty for a card better left to the list of bookings. */
@@ -226,23 +299,31 @@ function sentence(setup: MatchSetup, m: Moment, all: Moment[]): string {
   if (e.type === 'card') {
     const side = setup.teams[e.team].name
     const off = who ? `${who} was sent off for ${side}` : `${side} had a player sent off`
-    if (m.secondYellow) return `${off} ${when} after a second yellow card.`
-    if (e.kind === 'red') return `${off} ${when}.`
-    const bin = settingsOf(setup).sinBinMs === null ? 'booked' : 'sent to the sin bin'
-    return who ? `${who} was ${bin} for ${side} ${when}.` : `${side} had a player ${bin} ${when}.`
+    const card = sport.cards[e.kind]!
+    if (m.secondCard) return `${off} ${when} after a ${secondCardName(sport)}.`
+    if (card.off === 'match') return `${off} ${when}.`
+    return who
+      ? `${who} was ${card.phrase} for ${side} ${when}.`
+      : `${side} had a player ${card.phrase} ${when}.`
   }
 
   const kind = sport.scores[e.kind]!
+  if (kind.minor) return ''
   const team = kind.creditsOpponent ? opponent(e.team) : e.team
   const was = leader(before)
   const now = leader(after)
+  const text = result(setup, after)
+  // "Cut the lead to 1-12 to 0-13" would be hard to follow, so it says how many points.
+  const lead = sport.goalPoints
+    ? counted(Math.abs(after.score.home - after.score.away), 'point')
+    : text
   const effect = !now
-    ? `levelled the score at ${result(after)}`
+    ? `levelled the score at ${text}`
     : now !== team
-      ? `cut the lead to ${result(after)}`
+      ? `cut the lead to ${lead}`
       : was === team
-        ? `stretched ${possessive(setup.teams[team].name)} lead to ${result(after)}`
-        : `put ${setup.teams[team].name} ${result(after)} ahead`
+        ? `stretched ${possessive(setup.teams[team].name)} lead to ${lead}`
+        : `put ${setup.teams[team].name} ${text} ahead`
 
   const label = kind.label.toLowerCase()
   const article = /^[aeiou]/.test(label) ? 'an' : 'a'
@@ -264,11 +345,18 @@ function sentence(setup: MatchSetup, m: Moment, all: Moment[]): string {
   return `${what[0]!.toUpperCase()}${what.slice(1)}${then} ${effect} ${when}.`
 }
 
+const shootoutName = (setup: MatchSetup) =>
+  sportOf(setup)
+    .periods.find((p) => p.shootout)!
+    .label.toLowerCase()
+/** More kicks scored first. */
+const kicksText = (s: PerTeam<number>) => `${Math.max(s.home, s.away)}–${Math.min(s.home, s.away)}`
+
 function shootout(setup: MatchSetup, events: readonly MatchEvent[], state: MatchState): string {
   const kicks = applyCorrections(sportOf(setup), events).facts.filter((e) => e.type === 'shootout')
   const { home, away } = state.shootout!
   const score = { home: home.scored, away: away.scored }
-  const t = leader(score)
+  const t = leader({ score })
   const missed = teams.flatMap((side) => {
     const misses = kicks.filter((k) => k.team === side && !k.scored)
     const names = misses.map((k) => playerName(setup, side, k.player)).filter(Boolean)
@@ -278,14 +366,18 @@ function shootout(setup: MatchSetup, events: readonly MatchEvent[], state: Match
     ]
   })
   const now = !state.finished
-    ? `The penalty shoot-out stands at ${score.home}–${score.away}.`
+    ? `The ${shootoutName(setup)} stands at ${score.home}–${score.away}.`
     : t
-      ? `${setup.teams[t].name} won the penalty shoot-out ${result(score)}.`
-      : `The penalty shoot-out finished ${result(score)}.`
+      ? `${setup.teams[t].name} won the ${shootoutName(setup)} ${kicksText(score)}.`
+      : `The ${shootoutName(setup)} finished ${kicksText(score)}.`
   if (missed.length === 0) return now
   const line = missed.join(', and ')
   return `${now} ${line[0]!.toUpperCase()}${line.slice(1)}.`
 }
+
+/** What a player's second card is called when it means a red. */
+export const secondCardName = (sport: Sport) =>
+  sport.cards.black ? 'second card' : 'second yellow card'
 
 const plural = (n: number) => (n === 1 ? 'one player' : `${n} players`)
 const possessive = (name: string) => (name.endsWith('s') ? `${name}’` : `${name}’s`)
@@ -315,8 +407,8 @@ export function reportFacts(setup: MatchSetup, events: readonly MatchEvent[]): s
         formatMinute(sport, e.period, e.clockMs),
         'team' in e && e.team && setup.teams[e.team].name,
         describeEvent(setup, e),
-        entry?.secondYellow && 'second yellow, so sent off',
-        entry?.event.type === 'score' && `score now ${entry.score.home}–${entry.score.away}`,
+        entry?.secondCard && `${secondCardName(sport)}, so sent off`,
+        entry?.event.type === 'score' && `score now ${resultText(sport, entry)}`,
       ]
         .filter(Boolean)
         .join(' | ')
@@ -326,6 +418,11 @@ export function reportFacts(setup: MatchSetup, events: readonly MatchEvent[]): s
     `Away team: ${setup.teams.away.name}`,
     state.finished ? 'The match has finished.' : 'The match is still being played.',
     'Scores are given home team first.',
+    ...(sport.goalPoints
+      ? [
+          `They are goals and points: 1-12 is one goal and 12 points. A goal is worth ${sport.goalPoints} points.`,
+        ]
+      : []),
     '',
     'What happened, in order:',
     ...lines,
@@ -375,7 +472,16 @@ export function checkReport(
   }
 
   const scores = new Set(['0-0'])
-  for (const { score } of state.timeline) scores.add(`${score.home}-${score.away}`)
+  for (const entry of state.timeline) {
+    scores.add(`${entry.score.home}-${entry.score.away}`)
+    // 1-12 is one side's score in Gaelic games, so each side's is checked by itself.
+    if (sport.goalPoints) for (const t of teams) scores.add(sideScore(sport, entry, t))
+  }
+  // So are the players' own totals, such as "Reid 1-4 (0-2f)".
+  if (sport.goalPoints)
+    for (const t of teams)
+      for (const s of scorers(setup, state, t))
+        for (const [total] of s.names.matchAll(/\d+-\d+/g)) scores.add(total)
   const kicks = { home: 0, away: 0 }
   for (const e of facts)
     if (e.type === 'shootout') {

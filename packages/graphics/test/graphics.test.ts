@@ -1,4 +1,4 @@
-import { changeAir, deriveMatch, offAir, type MatchEvent } from '@touchline/core'
+import { changeAir, deriveMatch, offAir, type MatchEvent, type Sport } from '@touchline/core'
 import { fixtures } from '@touchline/fixtures'
 import { describe, expect, it } from 'vitest'
 import { bugContent, captionContent, fullContent, textOn } from '../src/content.ts'
@@ -6,7 +6,7 @@ import { advance, IN_MS, OUT_MS, reveal, settled, still, type Layer } from '../s
 
 const MIN = 60_000
 /** The match as it stood after the last entry that passes the test, at a clock reading. */
-function at(sport: 'rugby' | 'football', until: (e: MatchEvent) => boolean, clockMs?: number) {
+function at(sport: Sport['id'], until: (e: MatchEvent) => boolean, clockMs?: number) {
   const { setup, events } = fixtures[sport]
   const sofar = events.slice(0, events.findIndex(until) + 1)
   const state = deriveMatch(setup, sofar)
@@ -73,7 +73,7 @@ describe('captions', () => {
   })
 
   it('shows a second yellow as a sending off', () => {
-    const cards = rugby.state.timeline.filter((t) => t.secondYellow)
+    const cards = rugby.state.timeline.filter((t) => t.secondCard)
     expect(captionContent(rugby, { type: 'event', eventId: cards[0]!.event.id })).toMatchObject({
       card: 'red',
       detail: "Second yellow, sent off, Northgate 71'",
@@ -160,7 +160,7 @@ it('puts readable text on any team colour', () => {
 })
 
 describe('timeline', () => {
-  const rows = (sport: 'rugby' | 'football', period: string) => {
+  const rows = (sport: Sport['id'], period: string) => {
     const full = fullContent(at(sport, is('fullTime', period)), { type: 'timeline' })
     return full.kind === 'timeline' ? full.rows.map(({ id: _, ...r }) => r) : []
   }
@@ -179,5 +179,48 @@ describe('timeline', () => {
       score: '1–2',
     })
     expect(all.filter((r) => r.text === 'Moss').map((r) => r.card)).toEqual(['yellow', 'red'])
+  })
+})
+
+describe('sports with their own ways of showing things', () => {
+  it('counts the hockey clock down', () => {
+    const bug = bugContent(at('hockey', is('card', 'q4'), 52 * MIN))
+    expect(bug).toMatchObject({ clock: '8:00', added: '', phase: 'Q4' })
+    expect(bug.teams.away.note).toBe('10 players 3:00')
+    expect(bugContent(at('hockey', is('period', 'q2', { action: 'end' }))).phase).toBe('HT')
+  })
+  it('writes Gaelic scores as goals and points', () => {
+    const m = at('gaelic', is('fullTime', 'second'))
+    expect(bugContent(m).teams).toMatchObject({ home: { score: '2-8' }, away: { score: '1-10' } })
+    const last = m.state.timeline.findLast((t) => t.event.type === 'score')!
+    expect(captionContent(m, { type: 'event', eventId: last.event.id })).toMatchObject({
+      result: 'HAR 2-8 NOR 1-10',
+    })
+  })
+  it('shows points scored in a row together, until there are too many to read', () => {
+    const rows = (type: string, period: string, extra = {}) => {
+      const full = fullContent(at('gaelic', is(type, period, extra)), { type: 'timeline' })
+      return full.kind === 'timeline' ? full.rows.map(({ id: _, ...r }) => r) : []
+    }
+    const half = rows('period', 'first', { action: 'end' })
+    expect(half).toHaveLength(9)
+    expect(half[0]).toEqual({
+      team: 'home',
+      minute: "3'",
+      text: 'Point, Ronan',
+      score: '0-1 to 0-0',
+    })
+    expect(half[5]).toEqual({ team: 'away', minute: "25'", text: '3 points', score: '1-3 to 0-5' })
+    expect(rows('fullTime', 'second').map((r) => r.text)).toEqual([
+      'Goal, Shiel',
+      'Keogh',
+      'Dolan',
+      'Penalty, Shiel',
+      'Goal, Lavin',
+      'Keogh',
+    ])
+  })
+  it('says a match won by golden point went to extra time', () => {
+    expect(bugContent(at('league', is('fullTime', 'extraFirst'))).phase).toBe('AET')
   })
 })

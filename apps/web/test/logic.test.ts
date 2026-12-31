@@ -18,7 +18,7 @@ class Operator {
   entry: Entry = idle
   message: string | undefined
   setup
-  constructor(sport: 'rugby' | 'football' = 'rugby') {
+  constructor(sport: keyof typeof fixtures = 'rugby') {
     this.setup = fixtures[sport].setup
   }
   get state() {
@@ -141,6 +141,32 @@ describe('keyboard entry', () => {
     o.step()
     expect(o.state.winner).toBe('home')
     expect(labels()).toEqual([])
+  })
+})
+
+describe('other sports', () => {
+  const labels = (o: Operator) => periodSteps(o.ctx).map((s) => s.label)
+  it('plays four quarters of hockey before it can finish', () => {
+    const o = new Operator('hockey')
+    for (const n of ['first', 'second', 'third', 'fourth']) {
+      expect(labels(o)).toEqual([`Start ${n} quarter`])
+      o.step().step()
+    }
+    expect(labels(o)).toEqual(['Full time', 'Start shoot-out'])
+  })
+  it('can finish in either half of golden point, once someone leads', () => {
+    const o = new Operator('league').step().step().step().step()
+    expect(labels(o)).toEqual(['Full time', 'Start golden point, first half'])
+    o.step(1).step()
+    expect(labels(o)).toEqual(['Start golden point, second half', 'Full time'])
+    o.step().type('f', 'd', '7', 'Enter').step()
+    expect(labels(o)).toEqual(['Full time'])
+  })
+  it('logs green and black cards', () => {
+    const hockey = new Operator('hockey').step().type('j', 'e', '6', 'Enter')
+    expect(hockey.state.cards.away.green).toBe(1)
+    const hurling = new Operator('hurling').step().type('f', 'b', '4', 'Enter')
+    expect(hurling.state.cards.home.black).toBe(1)
   })
 })
 

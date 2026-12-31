@@ -1,5 +1,5 @@
 import { matchEventSchema, type FactEvent, type MatchEvent } from './events.ts'
-import { formatClock } from './format.ts'
+import { showClock } from './format.ts'
 import type { Sport } from './sports.ts'
 
 export interface Issue {
@@ -20,9 +20,11 @@ export function eventErrors(sport: Sport, event: MatchEvent): string[] {
   if (period && event.clockMs < period.startMs)
     errors.push(`Clock reading is before the start of the ${period.label.toLowerCase()}`)
   if (event.type === 'clockSet' && period && event.toMs < period.startMs)
-    errors.push(`${period.label} starts at ${formatClock(period.startMs)}`)
+    errors.push(`${period.label} starts at ${showClock(sport, period.id, period.startMs)}`)
   if (event.type === 'score' && !Object.hasOwn(sport.scores, event.kind))
     errors.push(`${sport.name} has no score called "${event.kind}"`)
+  if (event.type === 'card' && !Object.hasOwn(sport.cards, event.kind))
+    errors.push(`${sport.name} has no ${event.kind} card`)
   if (event.type === 'tally' && !Object.hasOwn(sport.tallies, event.stat))
     errors.push(`${sport.name} has no stat called "${event.stat}"`)
   if (event.type === 'shootout' && period && !period.shootout)

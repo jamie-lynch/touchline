@@ -3,7 +3,9 @@ import {
   canClip,
   describeEvent,
   fileName,
-  formatClock,
+  headlineScore,
+  resultText,
+  showClock,
   formatMinute,
   formatTimecode,
   parseTimecode,
@@ -54,6 +56,7 @@ function Desk({ client, match }: { client: MatchClient; match: Snapshot }) {
     () => events.filter((e): e is FactEvent => state.voided.has(e.id) && isFact(e)),
     [events, state],
   )
+  const standings = new Map(state.timeline.map((t) => [t.event.id, t]))
   const clips = rows.filter((r) => r.clip?.use)
   const shown = all ? rows : rows.filter((r) => r.clip)
   const setClip = (id: string, change: Video['clips'][string]) =>
@@ -69,9 +72,7 @@ function Desk({ client, match }: { client: MatchClient; match: Snapshot }) {
   return (
     <div className="review">
       <header>
-        <h1>
-          {home.name} {state.score.home}–{state.score.away} {away.name}
-        </h1>
+        <h1>{headlineScore(setup, state)}</h1>
         <span role="status" className={saved && match.connected ? '' : 'bad'}>
           {!saved ? 'Waiting to save' : match.connected ? 'All saved' : 'Not connected'}
         </span>
@@ -201,7 +202,9 @@ function Desk({ client, match }: { client: MatchClient; match: Snapshot }) {
                             <small key={w.code}>{w.message}</small>
                           ))}
                       </td>
-                      <td>{score && `${score.home}–${score.away}`}</td>
+                      <td>
+                        {standings.has(event.id) && resultText(sport, standings.get(event.id)!)}
+                      </td>
                       <td>{place?.recording}</td>
                       <td>{place?.in}</td>
                       <td>{place?.at}</td>
@@ -303,7 +306,7 @@ function SyncMarks({ match, client }: { match: Snapshot; client: MatchClient }) 
     const e = facts.find((f) => f.id === id)
     if (!e) return 'An entry that is now voided'
     const start = e.type === 'period'
-    return `${describeEvent(setup, e)}${start || !e.period ? '' : `, ${formatClock(e.clockMs)}`}`
+    return `${describeEvent(setup, e)}${start || !e.period ? '' : `, ${showClock(sportOf(setup), e.period, e.clockMs)}`}`
   }
   const setMarks = (change: (marks: SyncMark[]) => SyncMark[]) =>
     client.setVideo((v) => ({ ...v, marks: change(v.marks) }))
