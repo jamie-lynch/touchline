@@ -10,6 +10,11 @@ mkdirSync(dirname(database), { recursive: true })
 const app = await buildApp({
   database,
   webRoot: existsSync(webRoot) ? webRoot : undefined,
+  renderer: process.env.RENDERER_URL,
+  exportFolder: resolve(dirname(database), 'exports'),
+  claude: process.env.ANTHROPIC_API_KEY
+    ? { apiKey: process.env.ANTHROPIC_API_KEY, baseURL: process.env.ANTHROPIC_BASE_URL }
+    : undefined,
   logger: process.env.LOG === '1',
 })
 const address = await app.listen({

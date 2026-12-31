@@ -96,6 +96,7 @@ function Panel({ client, match }: { client: MatchClient; match: Snapshot }) {
   const fulls: { key: string; label: string; cue: Cue }[] = [
     { key: 'S', label: 'Score and scorers', cue: { type: 'score' } },
     { key: 'D', label: 'Match stats', cue: { type: 'stats' } },
+    { key: 'T', label: 'Timeline', cue: { type: 'timeline' } },
     { key: 'F', label: `${setup.teams.home.name} line-up`, cue: { type: 'lineup', team: 'home' } },
     { key: 'J', label: `${setup.teams.away.name} line-up`, cue: { type: 'lineup', team: 'away' } },
   ]

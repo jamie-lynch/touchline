@@ -72,6 +72,13 @@ try {
     await appears(review.getByText('Harbour 24–19 Northgate')),
   )
   check('clips are ready to export', await appears(review.getByText('10:09:02:00')))
+  const report = review.getByRole('textbox', { name: 'Match report' })
+  await review.getByText('Written from the log').waitFor()
+  await report.fill('My own report')
+  await review.getByText('Edited and saved').waitFor()
+  await review.reload()
+  await review.getByText('Edited and saved').waitFor()
+  check('an edited report is kept', (await report.inputValue()) === 'My own report')
 
   await home.getByRole('button', { name: 'Play a rugby match' }).click()
   const [output] = await Promise.all([

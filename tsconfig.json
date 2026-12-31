@@ -14,5 +14,5 @@
     "skipLibCheck": true,
     "noEmit": true
   },
-  "include": ["packages", "scripts", "apps/server"]
+  "include": ["packages", "scripts", "apps/server", "apps/renderer"]
 }

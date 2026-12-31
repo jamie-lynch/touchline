@@ -2,13 +2,29 @@ import { DatabaseSync } from 'node:sqlite'
 import {
   newVideo,
   offAir,
+  type ExportJob,
+  type ExportRequest,
   type MatchEvent,
   type MatchSetup,
   type OnAir,
+  type SavedReport,
   type UnsavedEvent,
   type Video,
 } from '@touchline/core'
 import type { MatchStore, MatchSummary } from '@touchline/service'
+
+/** A file made, or to be made, from a graphic. */
+export interface ExportRow {
+  id: string
+  matchId: string
+  request: ExportRequest
+  label: string
+  file: string
+  status: ExportJob['status']
+  error: string | null
+  /** Last entry in the log when it was made. */
+  seq: number
+}
 
 /** Matches in an SQLite file. */
 export class Store implements MatchStore {
@@ -32,6 +48,20 @@ export class Store implements MatchStore {
       CREATE TABLE IF NOT EXISTS video (
         match_id TEXT PRIMARY KEY REFERENCES matches(id),
         body TEXT NOT NULL
+      ) STRICT;
+      CREATE TABLE IF NOT EXISTS reports (
+        match_id TEXT PRIMARY KEY REFERENCES matches(id),
+        body TEXT NOT NULL
+      ) STRICT;
+      CREATE TABLE IF NOT EXISTS exports (
+        id TEXT PRIMARY KEY,
+        match_id TEXT NOT NULL REFERENCES matches(id),
+        request TEXT NOT NULL,
+        label TEXT NOT NULL,
+        file TEXT NOT NULL,
+        status TEXT NOT NULL,
+        error TEXT,
+        seq INTEGER NOT NULL
       ) STRICT;
       CREATE TABLE IF NOT EXISTS events (
         match_id TEXT NOT NULL REFERENCES matches(id),
@@ -126,7 +156,75 @@ export class Store implements MatchStore {
       .run(matchId, JSON.stringify(video))
   }
 
+  report(matchId: string): SavedReport | null {
+    const row = this.#db.prepare('SELECT body FROM reports WHERE match_id = ?').get(matchId)
+    return row ? JSON.parse(row.body as string) : null
+  }
+
+  setReport(matchId: string, report: SavedReport | null) {
+    this.#db
+      .prepare(
+        `INSERT INTO reports (match_id, body) VALUES (?, ?)
+         ON CONFLICT (match_id) DO UPDATE SET body = excluded.body`,
+      )
+      .run(matchId, JSON.stringify(report))
+  }
+
+  /** Files for a match, oldest first. */
+  exports(matchId: string): ExportRow[] {
+    return this.#db
+      .prepare('SELECT * FROM exports WHERE match_id = ? ORDER BY rowid')
+      .all(matchId)
+      .map(exportRow)
+  }
+
+  export(id: string): ExportRow | undefined {
+    const row = this.#db.prepare('SELECT * FROM exports WHERE id = ?').get(id)
+    return row && exportRow(row)
+  }
+
+  nextExport(): ExportRow | undefined {
+    const row = this.#db
+      .prepare("SELECT * FROM exports WHERE status = 'waiting' ORDER BY rowid LIMIT 1")
+      .get()
+    return row && exportRow(row)
+  }
+
+  addExport(r: ExportRow) {
+    this.#db
+      .prepare(
+        `INSERT INTO exports (id, match_id, request, label, file, status, error, seq)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+      )
+      .run(r.id, r.matchId, JSON.stringify(r.request), r.label, r.file, r.status, r.error, r.seq)
+  }
+
+  setExport(id: string, status: ExportRow['status'], error: string | null, seq: number) {
+    this.#db
+      .prepare('UPDATE exports SET status = ?, error = ?, seq = ? WHERE id = ?')
+      .run(status, error, seq, id)
+  }
+
+  removeExport(id: string) {
+    this.#db.prepare('DELETE FROM exports WHERE id = ?').run(id)
+  }
+
+  requeueExports() {
+    this.#db.exec("UPDATE exports SET status = 'waiting' WHERE status = 'working'")
+  }
+
   close() {
     this.#db.close()
   }
 }
+
+const exportRow = (r: Record<string, unknown>): ExportRow => ({
+  id: r.id as string,
+  matchId: r.match_id as string,
+  request: JSON.parse(r.request as string),
+  label: r.label as string,
+  file: r.file as string,
+  status: r.status as ExportRow['status'],
+  error: r.error as string | null,
+  seq: r.seq as number,
+})

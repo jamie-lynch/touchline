@@ -158,3 +158,26 @@ it('puts readable text on any team colour', () => {
   expect(textOn('#1c4fa3')).toBe('#ffffff')
   expect(textOn('#000000')).toBe('#ffffff')
 })
+
+describe('timeline', () => {
+  const rows = (sport: 'rugby' | 'football', period: string) => {
+    const full = fullContent(at(sport, is('fullTime', period)), { type: 'timeline' })
+    return full.kind === 'timeline' ? full.rows.map(({ id: _, ...r }) => r) : []
+  }
+  it('folds a conversion into its try', () => {
+    const all = rows('rugby', 'second')
+    expect(all[0]).toEqual({ team: 'home', minute: "10'", text: 'Try, Reid', score: '7–0' })
+    expect(all.some((r) => r.text.startsWith('Conversion'))).toBe(false)
+    expect(all.at(-1)).toMatchObject({ team: 'away', text: 'Try, Tanner', score: '24–19' })
+  })
+  it('puts an own goal under the team it counted for, and shows a second yellow as red', () => {
+    const all = rows('football', 'shootout')
+    expect(all).toContainEqual({
+      team: 'away',
+      minute: "45+2'",
+      text: 'Own goal, Frost',
+      score: '1–2',
+    })
+    expect(all.filter((r) => r.text === 'Moss').map((r) => r.card)).toEqual(['yellow', 'red'])
+  })
+})

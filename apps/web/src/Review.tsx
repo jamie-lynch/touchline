@@ -2,6 +2,7 @@ import {
   applyCorrections,
   canClip,
   describeEvent,
+  fileName,
   formatClock,
   formatMinute,
   formatTimecode,
@@ -17,9 +18,13 @@ import {
 } from '@touchline/core'
 import { useMemo, useState } from 'react'
 import { AddEntry } from './AddEntry.tsx'
+import { isDemo } from './backend.ts'
 import type { MatchClient, Snapshot } from './client.ts'
+import { download } from './download.ts'
 import { EditEntry } from './EditEntry.tsx'
+import { ExportGraphics } from './ExportGraphics.tsx'
 import { restore } from './entry.ts'
+import { Report } from './Report.tsx'
 import { go } from './router.ts'
 import { newId, useMatch } from './useMatch.ts'
 
@@ -59,13 +64,7 @@ function Desk({ client, match }: { client: MatchClient; match: Snapshot }) {
   const saved = match.waiting === 0 && match.videoSaved
   const { home, away } = setup.teams
 
-  const date = events[0]?.at.slice(0, 10)
-  const file = (what: string) =>
-    [home.name, away.name, date, what]
-      .filter(Boolean)
-      .join('-')
-      .toLowerCase()
-      .replace(/[^\p{L}\p{N}.]+/gu, '-')
+  const file = (what: string, extension: string) => fileName(setup, events, what, extension)
 
   return (
     <div className="review">
@@ -113,19 +112,19 @@ function Desk({ client, match }: { client: MatchClient; match: Snapshot }) {
             <button
               className="primary"
               disabled={!video.marks.length || !clips.length}
-              onClick={() => download(file('clips.csv'), toCsv(setup, clips), 'text/csv')}
+              onClick={() => download(file('clips', 'csv'), toCsv(setup, clips), 'text/csv')}
             >
               Clip list, CSV
             </button>
             <button
               disabled={!rows.length}
-              onClick={() => download(file('log.csv'), toCsv(setup, rows), 'text/csv')}
+              onClick={() => download(file('log', 'csv'), toCsv(setup, rows), 'text/csv')}
             >
               Full log, CSV
             </button>
             <button
               onClick={() =>
-                download(file('match.json'), toJson(setup, events, video), 'application/json')
+                download(file('match', 'json'), toJson(setup, events, video), 'application/json')
               }
             >
               Everything, JSON
@@ -251,6 +250,18 @@ function Desk({ client, match }: { client: MatchClient; match: Snapshot }) {
           </div>
         )}
       </section>
+      {isDemo ? (
+        <section className="graphics-files">
+          <h2>Graphics files</h2>
+          <p>
+            The full version also turns each graphic into a transparent still or video for the edit.
+            That needs a server, so it isn’t in this demo.
+          </p>
+        </section>
+      ) : (
+        <ExportGraphics match={match} clips={clips.map((c) => c.event.id)} />
+      )}
+      <Report match={match} />
       {editing && (
         <EditEntry
           match={match}
@@ -445,13 +456,4 @@ function Seconds({
       {input}
     </label>
   )
-}
-
-function download(name: string, text: string, type: string) {
-  const url = URL.createObjectURL(new Blob([text], { type: `${type};charset=utf-8` }))
-  const a = document.createElement('a')
-  a.href = url
-  a.download = name
-  a.click()
-  setTimeout(() => URL.revokeObjectURL(url), 10_000)
 }

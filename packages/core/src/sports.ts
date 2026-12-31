@@ -6,6 +6,9 @@ export interface Period {
   /** For the score bug, during the period and in the break after it. */
   short: string
   breakShort: string
+  /** For sentences: "in the first half", "at half-time". */
+  phrase: string
+  breakName: string
   /** Clock reading when the period kicks off. */
   startMs: number
   /** Scheduled length. Play past this is added time. */
@@ -25,6 +28,8 @@ export interface ScoreKind {
   teamAward?: boolean
   /** Only makes sense after this kind of score, one for one, as a conversion follows a try. */
   follows?: string
+  /** For sentences: a try is "converted". */
+  pastVerb?: string
 }
 
 export interface Sport {
@@ -71,6 +76,8 @@ const rugby: Sport = {
       label: 'First half',
       short: '1st',
       breakShort: 'HT',
+      phrase: 'the first half',
+      breakName: 'half-time',
       startMs: 0,
       lengthMs: 40 * MIN,
     },
@@ -79,6 +86,8 @@ const rugby: Sport = {
       label: 'Second half',
       short: '2nd',
       breakShort: 'FT',
+      phrase: 'the second half',
+      breakName: 'full time',
       startMs: 40 * MIN,
       lengthMs: 40 * MIN,
     },
@@ -87,6 +96,8 @@ const rugby: Sport = {
       label: 'Extra time, first half',
       short: 'ET1',
       breakShort: 'ET HT',
+      phrase: 'the first half of extra time',
+      breakName: 'half-time in extra time',
       startMs: 80 * MIN,
       lengthMs: 10 * MIN,
     },
@@ -95,6 +106,8 @@ const rugby: Sport = {
       label: 'Extra time, second half',
       short: 'ET2',
       breakShort: 'AET',
+      phrase: 'the second half of extra time',
+      breakName: 'the end of extra time',
       startMs: 90 * MIN,
       lengthMs: 10 * MIN,
     },
@@ -110,7 +123,14 @@ const rugby: Sport = {
       points: 7,
       teamAward: true,
     },
-    conversion: { label: 'Conversion', plural: 'Conversions', key: 'C', points: 2, follows: 'try' },
+    conversion: {
+      label: 'Conversion',
+      plural: 'Conversions',
+      key: 'C',
+      points: 2,
+      follows: 'try',
+      pastVerb: 'converted',
+    },
     penaltyGoal: { label: 'Penalty', plural: 'Penalties', key: 'P', points: 3 },
     dropGoal: { label: 'Drop goal', plural: 'Drop goals', key: 'D', points: 3 },
   },
@@ -148,6 +168,8 @@ const football: Sport = {
       label: 'First half',
       short: '1st',
       breakShort: 'HT',
+      phrase: 'the first half',
+      breakName: 'half-time',
       startMs: 0,
       lengthMs: 45 * MIN,
     },
@@ -156,6 +178,8 @@ const football: Sport = {
       label: 'Second half',
       short: '2nd',
       breakShort: 'FT',
+      phrase: 'the second half',
+      breakName: 'full time',
       startMs: 45 * MIN,
       lengthMs: 45 * MIN,
     },
@@ -164,6 +188,8 @@ const football: Sport = {
       label: 'Extra time, first half',
       short: 'ET1',
       breakShort: 'ET HT',
+      phrase: 'the first half of extra time',
+      breakName: 'half-time in extra time',
       startMs: 90 * MIN,
       lengthMs: 15 * MIN,
     },
@@ -172,6 +198,8 @@ const football: Sport = {
       label: 'Extra time, second half',
       short: 'ET2',
       breakShort: 'AET',
+      phrase: 'the second half of extra time',
+      breakName: 'the end of extra time',
       startMs: 105 * MIN,
       lengthMs: 15 * MIN,
     },
@@ -180,6 +208,8 @@ const football: Sport = {
       label: 'Penalty shoot-out',
       short: 'Pens',
       breakShort: 'Pens',
+      phrase: 'the penalty shoot-out',
+      breakName: 'the end of the shoot-out',
       startMs: 120 * MIN,
       lengthMs: 0,
       shootout: true,

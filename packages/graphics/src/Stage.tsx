@@ -180,6 +180,21 @@ function Full({ content, timing }: NonNullable<StageProps['full']>) {
             </dl>
           ))}
         </div>
+      ) : content.kind === 'timeline' ? (
+        <div className="tl-body" style={{ ...inner, ...eventSize(content.rows.length) }}>
+          {content.pens && <p>Penalty shoot-out {content.pens}</p>}
+          {content.rows.length === 0 && <p>No scores or cards yet</p>}
+          {content.rows.map((r) => (
+            <div key={r.id} className={`tl-event tl-${r.team}`}>
+              <span>
+                {r.text}
+                {r.card && <i className={`tl-card tl-${r.card}`} />}
+                {r.score && <b>{r.score}</b>}
+              </span>
+              <em>{r.minute}</em>
+            </div>
+          ))}
+        </div>
       ) : (
         <div className="tl-body" style={{ ...inner, ...rowSize(content.rows.length) }}>
           {content.rows.length === 0 && <p>No stats yet</p>}
@@ -205,5 +220,9 @@ function Full({ content, timing }: NonNullable<StageProps['full']>) {
   )
 }
 
+/** Timeline rows are 1.55 times their text size in height, and have 610 pixels between them. */
+const eventSize = (rows: number): CSSProperties => ({
+  fontSize: Math.min(36, Math.floor(610 / (1.55 * Math.max(1, rows)))),
+})
 /** Up to eight rows at full size, then smaller so that all of them fit. */
 const rowSize = (rows: number): CSSProperties => ({ fontSize: Math.min(38, (38 * 8.4) / rows) })

@@ -4,6 +4,7 @@ import {
   type MatchEvent,
   type MatchSetup,
   type OnAir,
+  type SavedReport,
   type UnsavedEvent,
   type Video,
 } from '@touchline/core'
@@ -93,6 +94,13 @@ export class BrowserStore implements MatchStore {
   }
   setVideo(matchId: string, video: Video) {
     this.#write(`video:${matchId}`, video)
+  }
+
+  report(matchId: string): SavedReport | null {
+    return this.#read(`report:${matchId}`, null)
+  }
+  setReport(matchId: string, report: SavedReport | null) {
+    this.#write(`report:${matchId}`, report)
   }
 
   /** Adds a finished match, log and all. */

@@ -896,3 +896,112 @@ button:disabled {
 html.output.testing body {
   background: #0c1420;
 }
+
+/* Files made from the graphics */
+.graphics-files {
+  margin-top: 32px;
+}
+.graphics-files form {
+  display: grid;
+  gap: 14px;
+}
+.graphics-files fieldset {
+  flex-wrap: wrap;
+  gap: 6px 22px;
+}
+.graphics-files p {
+  margin: 10px 0;
+}
+.files {
+  margin-top: 16px;
+  border-top: 1px solid var(--line);
+}
+.files li {
+  display: grid;
+  grid-template-columns: minmax(180px, 1.4fr) 130px minmax(120px, 1fr) auto auto auto;
+  align-items: center;
+  gap: 6px 14px;
+  min-height: 50px;
+  border-bottom: 1px solid var(--line);
+}
+.files li button:last-child {
+  grid-column: 6;
+}
+.files a,
+.graphics-files p a {
+  color: var(--field);
+  font-weight: 600;
+}
+.files a {
+  grid-column: 5;
+}
+.files .warn {
+  color: var(--bad);
+}
+@media (max-width: 800px) {
+  .files li {
+    display: flex;
+    flex-wrap: wrap;
+    padding: 6px 0;
+  }
+  .files b {
+    flex-basis: 100%;
+  }
+}
+
+/* Match report */
+.report {
+  margin-top: 36px;
+}
+.report .columns {
+  display: grid;
+  grid-template-columns: minmax(0, 1.7fr) minmax(0, 1fr);
+  gap: 20px 36px;
+}
+.report textarea {
+  width: 100%;
+  min-height: 620px;
+  padding: 14px 16px;
+  font: inherit;
+  line-height: 1.55;
+  resize: vertical;
+  border: 1px solid var(--line);
+  border-radius: 4px;
+}
+.report h3 {
+  font-size: 20px;
+  margin: 22px 0 6px;
+}
+.report p {
+  margin: 10px 0;
+}
+.report [role='alert'] {
+  color: var(--bad);
+}
+.report .outdated {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 16px;
+}
+.doubts {
+  border-top: 1px solid var(--line);
+}
+.doubts li {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 6px 0;
+  border-bottom: 1px solid var(--line);
+}
+.doubts span {
+  margin-right: auto;
+}
+.doubts button {
+  flex: none;
+}
+@media (max-width: 1000px) {
+  .report .columns {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

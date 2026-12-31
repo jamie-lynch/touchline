@@ -14,8 +14,8 @@ The full plan is in [docs/plan.html](docs/plan.html). Open it in a browser.
 2. **Server and operating screen: done.** Match setup, keyboard logging, corrections, offline queue, Docker.
 3. **Live graphics: done.** Score bug, captions, full-screen graphics, a control page, and a transparent output for OBS.
 4. **Review and clip list: done.** Sync marks, clip choices, late corrections, CSV and JSON export.
-5. Stills and video
-6. Match report
+5. **Stills and video: done.** Transparent PNG, ProRes 4444 and WebM files of any graphic.
+6. **Match report: done.** Written from the log, checked against it, and Claude can write a livelier one.
 
 ## Run it
 
@@ -61,11 +61,43 @@ Clips start 15 seconds before the key was pressed and end 10 seconds after. Chan
 
 To try it with a finished match, use `npm run replay -- rugby --server http://localhost:8080 --finished`.
 
+## Graphics as files
+
+At the bottom of the **Review** page, choose graphics and make them into files for the edit. All are 1920 by 1080 with a transparent background:
+
+- **Still:** PNG.
+- **Video for editing:** ProRes 4444, which editing programs open directly. A five-second graphic takes roughly 20 seconds to make.
+- **Video for the web:** WebM.
+
+Captions can be made for every clip you've chosen at once. If you correct the log afterwards, files made before that are marked so you can make them again.
+
+A second container, the renderer, does this work. To run it without Docker you need ffmpeg and Chromium:
+
+```sh
+CHROMIUM=/path/to/chromium npm run renderer
+RENDERER_URL=http://127.0.0.1:8081 npm start
+```
+
+## Match report
+
+The **Review** page also writes a match report from the log, as Markdown you can edit, copy or download. Until you change it, it keeps up with the log. After that it's yours, and you're told if the log changes.
+
+Beside it is a list of any scores, minutes, figures and names that aren't in the log. It can't tell whether a sentence is true, so read the report before using it.
+
+To let Claude write a livelier version, set an API key from the [Claude Console](https://platform.claude.com) before starting Touchline:
+
+```sh
+ANTHROPIC_API_KEY=... ./scripts/up.sh
+```
+
+Nothing is sent until you press **Write with Claude**. That sends the team names, the players in the log, what happened and any highlight notes to Anthropic, and is billed to your key.
+
 ## Test it
 
 ```sh
 npm test
 npm run e2e                  # run both scripted matches through the real screens, saving screenshots/
+npm run e2e:report           # the match report, with a stand-in for Claude. Needs nothing running
 npm run replay -- rugby      # print a scripted match and its final stats
 npm run replay -- football --server http://localhost:8080 --speed 60   # play it in live
 ```
@@ -90,6 +122,7 @@ npm run e2e:demo             # builds it and tests it as a visitor would use it
 - `packages/service`: the API, used by the server and by the demo.
 - `packages/fixtures`: two scripted matches, with made-up teams, used by tests, replays and the demo.
 - `apps/server`: stores the log in SQLite and pushes changes to every open screen.
+- `apps/renderer`: draws graphics in a browser, frame by frame, and turns them into files.
 - `apps/web`: the screens, and the demo's stand-in for the server.
 - `scripts`: command-line tools.
 
