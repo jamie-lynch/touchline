@@ -320,6 +320,7 @@ function Scoreboard({
       <div className="links">
         <button onClick={() => go('/')}>All matches</button>
         <button onClick={() => go(`/match/${setup.id}/setup`)}>Edit teams</button>
+        <button onClick={() => go(`/match/${setup.id}/review`)}>Review</button>
         <a href={`/match/${setup.id}/graphics`} target="_blank" rel="noreferrer">
           Graphics control
         </a>

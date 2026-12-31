@@ -1,5 +1,6 @@
 import {
   deriveMatch,
+  newVideo,
   offAir,
   type EventBody,
   type LiveMessage,
@@ -164,6 +165,7 @@ describe('squad lists', () => {
 class FakeServer {
   events: MatchEvent[] = []
   mode: 'up' | 'down' | 'loses replies' = 'up'
+  video = newVideo
   /** How far the server's clock is ahead of the browser's. */
   ahead = 0
   sockets = new Set<Socket>()
@@ -196,6 +198,7 @@ class FakeServer {
             setup: fixtures.rugby.setup,
             events: this.events,
             air: offAir,
+            video: this.video,
             now: new Date(Date.now() + this.ahead).toISOString(),
           })
         })
@@ -204,6 +207,7 @@ class FakeServer {
       fetch: async (_, init) => {
         if (this.mode === 'down') throw new TypeError('offline')
         const sent = JSON.parse(init.body as string)
+        if (init.method === 'PUT') return Response.json((this.video = sent))
         if (sent.type === 'score' && sent.kind === 'goal')
           return Response.json({ errors: ['No such score'] }, { status: 400 })
         let stored = this.events.find((e) => e.id === sent.id)
@@ -306,6 +310,31 @@ describe('saving', () => {
     await expect.poll(() => c.snapshot()!.waiting).toBe(0)
     expect(c.snapshot()!.refused).toEqual(['No such score'])
     expect(server.events.map((e) => e.id)).toEqual(['a', 'b'])
+    c.close()
+  })
+
+  it('keeps video settings changed offline, and ignores older copies meanwhile', async () => {
+    const server = new FakeServer()
+    const c = server.client()
+    await loaded(c)
+    server.mode = 'down'
+    c.setVideo((v) => ({ ...v, beforeMs: 20_000 }))
+    c.setVideo((v) => ({ ...v, afterMs: 5000 }))
+    for (const s of server.sockets) server.tell(s, { type: 'video', video: newVideo })
+    expect(c.snapshot()).toMatchObject({ videoSaved: false, video: { beforeMs: 20_000 } })
+    server.mode = 'up'
+    await expect.poll(() => c.snapshot()!.videoSaved).toBe(true)
+    expect(server.video).toMatchObject({ beforeMs: 20_000, afterMs: 5000 })
+    c.close()
+  })
+
+  it('gives an entry added later the time it happened', async () => {
+    const server = new FakeServer()
+    const c = server.client()
+    await loaded(c)
+    const time = new Date('2027-01-16T15:10:00.000Z')
+    c.log([start, { ...tryScored('b'), at: { period: 'first', clockMs: 1000, time } }])
+    await expect.poll(() => server.events[1]).toMatchObject({ at: time.toISOString() })
     c.close()
   })
 })

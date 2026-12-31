@@ -13,13 +13,17 @@ import { asLive, fixtures } from '@touchline/fixtures'
 
 const { positionals, values } = parseArgs({
   allowPositionals: true,
-  options: { server: { type: 'string' }, speed: { type: 'string', default: '60' } },
+  options: {
+    server: { type: 'string' },
+    speed: { type: 'string', default: '60' },
+    finished: { type: 'boolean' },
+  },
 })
 const name = positionals[0]
 const speed = Number(values.speed)
 if ((name !== 'rugby' && name !== 'football') || !(speed > 0)) {
   console.error(
-    'Usage: npm run replay -- rugby|football [--server http://localhost:8080] [--speed 60]',
+    'Usage: npm run replay -- rugby|football [--server http://localhost:8080] [--speed 60 | --finished]',
   )
   process.exit(1)
 }
@@ -57,11 +61,15 @@ if (values.server) {
   const { id: _, ...newMatch } = setup
   matchId = ((await post('/matches', newMatch)) as { id: string }).id
   console.log(`Watch at ${values.server}/match/${matchId}/operate`)
-  console.log(`Graphics at ${values.server}/match/${matchId}/graphics\n`)
+  console.log(`Graphics at ${values.server}/match/${matchId}/graphics`)
+  console.log(`Review at ${values.server}/match/${matchId}/review\n`)
 }
 
 for (const [i, e] of events.entries()) {
-  if (values.server) {
+  if (values.server && values.finished) {
+    // Keeps the script's real times, so the clip list comes out as it would after a match.
+    await post(`/matches/${matchId}/events`, e)
+  } else if (values.server) {
     const gap = i ? Date.parse(e.at) - Date.parse(events[i - 1]!.at) : 0
     await new Promise((done) => setTimeout(done, gap / speed))
     for (const live of asLive(name, i, new Date())) await post(`/matches/${matchId}/events`, live)

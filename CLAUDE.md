@@ -15,4 +15,5 @@ Plan: `docs/plan.html`. Progress: `README.md`.
 - Screens run by shortcut use `keepKeysFree` from `apps/web/src/keys.ts`. Nothing but a text field or dialog may keep focus, or the keys stop working.
 - Graphics never animate by themselves: no CSS transitions, animations or timers in `packages/graphics`. Movement comes only from the `timing` prop, so video export can draw any frame.
 - The output page goes to air. It must never show a loading or error message.
-- What is on air is stored separately from the event log, because it is a choice and not match data.
+- What is on air, and the sync marks and clip choices, are stored separately from the event log, because they are choices and not match data.
+- Clips are placed by an entry's real time (`at`), unless its match time was corrected. Then the clock history decides. See `packages/core/src/video.ts`. Its expected timecodes are worked out by hand, so don't regenerate them from output.

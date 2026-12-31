@@ -24,8 +24,11 @@ export const idle: Entry = { step: 'idle' }
 export interface Draft {
   id: string
   body: EventBody
-  /** For starting a period, which has its own place on the clock. */
-  at?: { period: string; clockMs: number }
+  /**
+   * For starting a period, which has its own place on the clock, and for entries added later,
+   * which also need the real time they happened.
+   */
+  at?: { period: string; clockMs: number; time?: Date }
 }
 
 export interface Context {

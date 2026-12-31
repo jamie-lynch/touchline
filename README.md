@@ -9,7 +9,7 @@ The full plan is in [docs/plan.html](docs/plan.html). Open it in a browser.
 1. **Rules and test matches: done.** Scoring, clock, cards, subs, possession and corrections for both sports.
 2. **Server and operating screen: done.** Match setup, keyboard logging, corrections, offline queue, Docker.
 3. **Live graphics: done.** Score bug, captions, full-screen graphics, a control page, and a transparent output for OBS.
-4. Review and clip list
+4. **Review and clip list: done.** Sync marks, clip choices, late corrections, CSV and JSON export.
 5. Stills and video
 6. Match report
 
@@ -48,6 +48,14 @@ Open a match's **Graphics** page to choose what goes on air. New scores, cards a
 `Enter` takes the preview on air, `Esc` clears it, and `B` switches the score bug.
 
 In OBS, add a browser source at 1920 by 1080 with the output address shown on that page. Add `?background=pitch` to the address to see the graphics over a drawn pitch instead.
+
+## After the match
+
+Open the match's **Review** page. Find one moment in the video, such as kick-off, and enter its timecode. Every clip's in and out point follows from that. If the recording stopped, at half-time for example, add a second mark.
+
+Clips start 15 seconds before the key was pressed and end 10 seconds after. Change that for all of them or one at a time, untick any you don't want, fix or add entries, then export. A highlight pressed during another clip marks that clip instead of making its own.
+
+To try it with a finished match, use `npm run replay -- rugby --server http://localhost:8080 --finished`.
 
 ## Test it
 

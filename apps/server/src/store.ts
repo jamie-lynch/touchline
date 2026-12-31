@@ -1,10 +1,12 @@
 import { DatabaseSync } from 'node:sqlite'
 import {
+  newVideo,
   offAir,
   type MatchEvent,
   type MatchSetup,
   type OnAir,
   type UnsavedEvent,
+  type Video,
 } from '@touchline/core'
 
 export interface MatchSummary {
@@ -31,6 +33,10 @@ export class Store {
       CREATE TABLE IF NOT EXISTS on_air (
         match_id TEXT PRIMARY KEY REFERENCES matches(id),
         state TEXT NOT NULL
+      ) STRICT;
+      CREATE TABLE IF NOT EXISTS video (
+        match_id TEXT PRIMARY KEY REFERENCES matches(id),
+        body TEXT NOT NULL
       ) STRICT;
       CREATE TABLE IF NOT EXISTS events (
         match_id TEXT NOT NULL REFERENCES matches(id),
@@ -110,6 +116,20 @@ export class Store {
          ON CONFLICT (match_id) DO UPDATE SET state = excluded.state`,
       )
       .run(matchId, JSON.stringify(air))
+  }
+
+  video(matchId: string): Video {
+    const row = this.#db.prepare('SELECT body FROM video WHERE match_id = ?').get(matchId)
+    return row ? JSON.parse(row.body as string) : newVideo
+  }
+
+  setVideo(matchId: string, video: Video) {
+    this.#db
+      .prepare(
+        `INSERT INTO video (match_id, body) VALUES (?, ?)
+         ON CONFLICT (match_id) DO UPDATE SET body = excluded.body`,
+      )
+      .run(matchId, JSON.stringify(video))
   }
 
   close() {

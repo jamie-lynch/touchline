@@ -1,5 +1,6 @@
 import {
   deriveMatch,
+  newVideo,
   offAir,
   readClock,
   type LiveMessage,
@@ -8,6 +9,7 @@ import {
   type MatchState,
   type OnAir,
   type UnsavedEvent,
+  type Video,
 } from '@touchline/core'
 import type { Draft } from './entry.ts'
 
@@ -17,6 +19,9 @@ export interface Snapshot {
   events: MatchEvent[]
   state: MatchState
   air: OnAir
+  video: Video
+  /** False while a change to the video settings has yet to reach the server. */
+  videoSaved: boolean
   waiting: number
   connected: boolean
   /** Entries the server refused, which should never happen but must not vanish silently. */
@@ -60,6 +65,11 @@ export class MatchClient {
   #socket: Socket | undefined
   #timers = new Set<ReturnType<typeof setTimeout>>()
   #air = offAir
+  #video = newVideo
+  /** The server's copy, to go back to if it refuses a change. */
+  #savedVideo = newVideo
+  #videoChanged = false
+  #videoSending = false
   /** How far this computer's clock is behind the server's. */
   #offset = 0
   #sending = false
@@ -74,6 +84,7 @@ export class MatchClient {
     this.#open = true
     this.#connect()
     void this.#send()
+    void this.#sendVideo()
   }
 
   close() {
@@ -106,7 +117,7 @@ export class MatchClient {
         ...body,
         id,
         matchId: this.#o.matchId,
-        at: now.toISOString(),
+        at: (at?.time ?? now).toISOString(),
         period: at ? at.period : clock.period,
         clockMs: at ? at.clockMs : Math.floor(readClock(clock, now)),
       } as UnsavedEvent
@@ -118,6 +129,50 @@ export class MatchClient {
       this.#changed()
     }
     void this.#send()
+  }
+
+  /** Changes the video settings. Shows at once, and keeps trying to save while the page is open. */
+  setVideo(change: (video: Video) => Video) {
+    this.#video = change(this.#video)
+    this.#videoChanged = true
+    this.#changed()
+    void this.#sendVideo()
+  }
+
+  #receiveVideo(video: Video) {
+    this.#savedVideo = video
+    // An older copy must not undo a change that is still on its way.
+    if (!this.#videoChanged && !this.#videoSending) this.#video = video
+  }
+
+  async #sendVideo() {
+    if (this.#videoSending) return
+    this.#videoSending = true
+    while (this.#open && this.#videoChanged) {
+      this.#videoChanged = false
+      try {
+        const res = await this.#o.fetch(`/api/matches/${this.#o.matchId}/video`, {
+          method: 'PUT',
+          headers: { 'content-type': 'application/json' },
+          body: JSON.stringify(this.#video),
+          signal: AbortSignal.timeout(5000),
+        })
+        if (res.ok) this.#savedVideo = await res.json()
+        else if (res.status === 400) {
+          const { errors } = (await res.json()) as { errors: string[] }
+          this.#refused = [...this.#refused, errors.join('. ')]
+          this.#video = this.#savedVideo
+          this.#videoChanged = false
+        } else throw new Error(`Server answered ${res.status}`)
+      } catch {
+        this.#videoChanged = true
+        this.#videoSending = false
+        if (this.#open) this.#later(() => void this.#sendVideo())
+        return
+      }
+    }
+    this.#videoSending = false
+    this.#changed()
   }
 
   get #prefix() {
@@ -156,6 +211,8 @@ export class MatchClient {
         events,
         state: deriveMatch(this.#setup, events),
         air: this.#air,
+        video: this.#video,
+        videoSaved: !this.#videoChanged && !this.#videoSending,
         waiting: waiting.length,
         connected: this.#connected,
         refused: this.#refused,
@@ -179,9 +236,11 @@ export class MatchClient {
       const message = JSON.parse(data) as LiveMessage
       if (message.type === 'event') this.#receive(message.event)
       else if (message.type === 'air') this.#air = message.air
+      else if (message.type === 'video') this.#receiveVideo(message.video)
       else this.#setup = message.setup
       if (message.type === 'sync') {
         this.#air = message.air
+        this.#receiveVideo(message.video)
         const behind = Date.parse(message.now) - this.#o.localTime().getTime()
         // Small differences are only the time the message took to arrive.
         this.#offset = Math.abs(behind) > 500 ? behind : 0

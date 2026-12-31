@@ -8,6 +8,7 @@ import {
   matchEventSchema,
   newMatchSchema,
   sportOf,
+  videoSchema,
   type LiveMessage,
   type OnAir,
   type UnsavedEvent,
@@ -122,6 +123,17 @@ export async function buildApp({ database, webRoot, logger = false }: AppOptions
     return air
   })
 
+  /** Sync marks and clip choices, replaced as a whole. */
+  app.put<MatchRoute>('/api/matches/:id/video', (req, reply) => {
+    const setup = store.setup(req.params.id)
+    if (!setup) return notFound(reply)
+    const parsed = videoSchema.safeParse(req.body)
+    if (!parsed.success) return reply.code(400).send({ errors: messages(parsed.error) })
+    store.setVideo(setup.id, parsed.data)
+    broadcast(setup.id, { type: 'video', video: parsed.data })
+    return parsed.data
+  })
+
   /** Sends the whole match on connecting, then each change as it happens. */
   app.get<MatchRoute>('/api/matches/:id/live', { websocket: true }, (socket, req) => {
     const setup = store.setup(req.params.id)
@@ -138,6 +150,7 @@ export async function buildApp({ database, webRoot, logger = false }: AppOptions
       setup,
       events: store.events(setup.id),
       air: getAir(setup.id),
+      video: store.video(setup.id),
       now: new Date().toISOString(),
     }
     socket.send(JSON.stringify(hello))
