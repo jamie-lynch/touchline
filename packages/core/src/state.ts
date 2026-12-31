@@ -8,7 +8,7 @@ import {
   type Team,
 } from './events.ts'
 import { settingsOf, sportOf, type MatchSetup } from './match.ts'
-import type { CardKind, Sport } from './sports.ts'
+import { cardKinds, type Card, type CardKind, type Sport } from './sports.ts'
 
 export interface ClockState {
   period: string | null
@@ -75,7 +75,7 @@ export function deriveMatch(setup: MatchSetup, events: readonly MatchEvent[]): M
     score: both(() => 0),
     goals: both(() => 0),
     stats: [],
-    cards: both(() => Object.fromEntries(Object.keys(sport.cards).map((k) => [k, 0]))),
+    cards: both(() => Object.fromEntries(shownCards(sport).map(([k]) => [k, 0]))),
     possession: { bankedMs: both(() => 0), team: null, sinceMs: 0 },
     shootout: null,
     onPitch: both((t) => [...setup.teams[t].starters]),
@@ -196,7 +196,7 @@ function tellStory(setup: MatchSetup, sport: Sport, facts: FactEvent[], state: M
         (s) => s.team === t && s.player === n,
       )
     )
-      warn(e, 'suspended', `${label(t, n)} is sent off or in the sin bin`)
+      warn(e, 'suspended', `${label(t, n)} is sent off or suspended`)
   }
 
   for (const e of story) {
@@ -244,8 +244,24 @@ function tellStory(setup: MatchSetup, sport: Sport, facts: FactEvent[], state: M
               p.team === e.team &&
               p.player === e.player,
           )
+        if (sport.cardsMustRise && e.player !== undefined) {
+          const rank = (kind: CardKind) => cardKinds.indexOf(sport.cards[kind]?.countsAs ?? kind)
+          const highest = state.timeline
+            .flatMap(({ event: p }) =>
+              p.type === 'card' && p.team === e.team && p.player === e.player ? [p.kind] : [],
+            )
+            .sort((a, b) => rank(b) - rank(a))[0]
+          if (highest && rank(e.kind) <= rank(highest)) {
+            const had = sport.cards[sport.cards[highest]!.countsAs ?? highest]!.label.toLowerCase()
+            warn(
+              e,
+              'card-not-higher',
+              `${label(e.team, e.player)} already has a ${had}, so this should be a higher one`,
+            )
+          }
+        }
         const sentOff = card.off === 'match' || earlier
-        const shown = sentOff ? 'red' : e.kind
+        const shown = sentOff ? 'red' : (card.countsAs ?? e.kind)
         state.cards[e.team][shown] = (state.cards[e.team][shown] ?? 0) + 1
         const offMs = card.off === 'bin' ? sinBinMs : card.off
         if (sentOff || typeof offMs === 'number') {
@@ -324,13 +340,25 @@ export const activeSuspensions = (
   state: Pick<MatchState, 'suspensions'>,
   played: number,
 ): Suspension[] =>
-  state.suspensions.filter(
-    (s) => s.fromPlayedMs <= played && (s.untilPlayedMs === null || played < s.untilPlayedMs),
-  )
+  state.suspensions
+    .filter(
+      (s) => s.fromPlayedMs <= played && (s.untilPlayedMs === null || played < s.untilPlayedMs),
+    )
+    // A further card takes over from one still being served, so only the longer is left.
+    .filter(
+      (s, _, all) =>
+        s.player === undefined ||
+        !all.some(
+          (o) => o !== s && o.team === s.team && o.player === s.player && outlasts(all, o, s),
+        ),
+    )
+const outlasts = (all: Suspension[], a: Suspension, b: Suspension) => {
+  const [x, y] = [a.untilPlayedMs ?? Infinity, b.untilPlayedMs ?? Infinity]
+  return x > y || (x === y && all.indexOf(a) < all.indexOf(b))
+}
 
 /** Players a side has on the pitch, allowing for red cards and the sin bin. */
 export function playerCount(sport: Sport, state: MatchState, team: Team, played: number): number {
-  // A player sent off while in the sin bin appears twice but leaves only one gap.
   const missing = new Set(
     activeSuspensions(state, played)
       .filter((s) => s.team === team)
@@ -350,10 +378,13 @@ export function possessionShare(state: MatchState, clockMs?: number): PerTeam<nu
   return { home, away: 100 - home }
 }
 
+/** Cards that look different, so leaving out ones that only differ in length. */
+const shownCards = (sport: Sport) =>
+  (Object.entries(sport.cards) as [CardKind, Card][]).filter(([, c]) => !c.countsAs)
+
 /** Cards shown to each side, one row for each kind the sport has. */
 export const cardRows = (sport: Sport, state: Pick<MatchState, 'cards'>) =>
-  Object.entries(sport.cards).map(([id, card]) => {
-    const kind = id as CardKind
+  shownCards(sport).map(([kind, card]) => {
     return {
       id: kind,
       label: card.plural,

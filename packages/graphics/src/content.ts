@@ -15,6 +15,7 @@ import {
   sportOf,
   type CaptionCue,
   type CardKind,
+  type Sport,
   type FullCue,
   type MatchSetup,
   type MatchState,
@@ -171,7 +172,7 @@ export function captionContent({ setup, state }: Match, cue: CaptionCue): Captio
     title: known ? name(event.player!) : team.name,
     detail: known ? `${what}, ${team.name} ${minute}` : `${what} ${minute}`,
     ...(event.type === 'card'
-      ? { card: secondCard ? ('red' as const) : event.kind }
+      ? { card: secondCard ? ('red' as const) : colourOf(sport, event.kind) }
       : {
           result: standing(setup, entry),
         }),
@@ -250,6 +251,8 @@ export function fullContent(match: Match, cue: FullCue): FullContent {
   }
 }
 
+/** The card held up, whatever length the suspension is. */
+const colourOf = (sport: Sport, kind: CardKind) => sport.cards[kind]?.countsAs ?? kind
 const sentence = (text: string) => text[0]!.toUpperCase() + text.slice(1)
 /** HAR 7–3 NOR, or HAR 1-12 NOR 0-13. */
 function standing(setup: MatchSetup, entry: Standing): string {
@@ -295,7 +298,8 @@ function timelineRows({ setup, state }: Match): TimelineRow[] {
       event.player === undefined
         ? ''
         : (squad.find((p) => p.number === event.player)?.name ?? `Number ${event.player}`)
-    const card = event.type === 'card' ? (secondCard ? 'red' : event.kind) : undefined
+    const card =
+      event.type === 'card' ? (secondCard ? 'red' : colourOf(sport, event.kind)) : undefined
     const row: TimelineRow = {
       id: event.id,
       team: kind?.creditsOpponent ? opponent(event.team) : event.team,

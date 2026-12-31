@@ -186,7 +186,7 @@ describe('sports with their own ways of showing things', () => {
   it('counts the hockey clock down', () => {
     const bug = bugContent(at('hockey', is('card', 'q4'), 52 * MIN))
     expect(bug).toMatchObject({ clock: '8:00', added: '', phase: 'Q4' })
-    expect(bug.teams.away.note).toBe('10 players 3:00')
+    expect(bug.teams.away.note).toBe('10 players 8:00')
     expect(bugContent(at('hockey', is('period', 'q2', { action: 'end' }))).phase).toBe('HT')
   })
   it('writes Gaelic scores as goals and points', () => {

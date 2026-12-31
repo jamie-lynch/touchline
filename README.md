@@ -19,14 +19,14 @@ The full plan is in [docs/plan.html](docs/plan.html). Open it in a browser.
 
 ## Sports
 
-|                 | Periods                              | Scores                                                     | Off the pitch             |
-| --------------- | ------------------------------------ | ---------------------------------------------------------- | ------------------------- |
-| Rugby union     | 2 × 40, extra time                   | Try 5, penalty try 7, conversion 2, penalty 3, drop goal 3 | Yellow 10 minutes         |
-| Rugby league    | 2 × 40, golden point                 | Try 4, conversion 2, penalty 2, drop goal 1 or 2           | Sin bin 10 minutes        |
-| Football        | 2 × 45, extra time, penalties        | Goal 1                                                     | Red only                  |
-| Hockey          | 4 × 15, shoot-out, clock counts down | Goal 1                                                     | Green 2 minutes, yellow 5 |
-| Gaelic football | 2 × 35, extra time, penalties        | Goal 3, point 1, two-pointer 2                             | Black 10 minutes          |
-| Hurling         | 2 × 35, extra time, penalties        | Goal 3, point 1                                            | Black 10 minutes          |
+|                 | Periods                              | Scores                                                     | Off the pitch                   |
+| --------------- | ------------------------------------ | ---------------------------------------------------------- | ------------------------------- |
+| Rugby union     | 2 × 40, extra time                   | Try 5, penalty try 7, conversion 2, penalty 3, drop goal 3 | Yellow 10 minutes               |
+| Rugby league    | 2 × 40, golden point                 | Try 4, conversion 2, penalty 2, drop goal 1 or 2           | Sin bin 10 minutes              |
+| Football        | 2 × 45, extra time, penalties        | Goal 1                                                     | Red only                        |
+| Hockey          | 4 × 15, shoot-out, clock counts down | Goal 1                                                     | Green 2 minutes, yellow 5 or 10 |
+| Gaelic football | 2 × 35, extra time, penalties        | Goal 3, point 1, two-pointer 2                             | Black 10 minutes                |
+| Hurling         | 2 × 35, extra time, penalties        | Goal 3, point 1                                            | Black 10 minutes                |
 
 Period length, substitutions and the longer suspension can be changed when setting up a match, because competitions differ. The rest is in `packages/core/src/sports.ts`.
 
