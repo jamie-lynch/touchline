@@ -109,7 +109,7 @@ Nothing is sent until you press **Write with Claude**. That sends the team names
 
 ```sh
 npm test
-npm run e2e                  # run both scripted matches through the real screens, saving screenshots/
+npm run e2e                  # run every scripted match through the real screens, saving screenshots/
 npm run e2e:report           # the match report, with a stand-in for Claude. Needs nothing running
 npm run replay -- rugby      # print a scripted match and its final stats
 npm run replay -- hockey --server http://localhost:8080 --speed 60   # play it in live
@@ -133,7 +133,7 @@ npm run e2e:demo             # builds it and tests it as a visitor would use it
 - `packages/core`: the rules. Sport settings, event types, and the function that turns a log into a match.
 - `packages/graphics`: the broadcast graphics, drawn at 1920 by 1080.
 - `packages/service`: the API, used by the server and by the demo.
-- `packages/fixtures`: two scripted matches, with made-up teams, used by tests, replays and the demo.
+- `packages/fixtures`: a scripted match for each sport, with made-up teams, used by tests, replays and the demo.
 - `apps/server`: stores the log in SQLite and pushes changes to every open screen.
 - `apps/renderer`: draws graphics in a browser, frame by frame, and turns them into files.
 - `apps/web`: the screens, and the demo's stand-in for the server.
