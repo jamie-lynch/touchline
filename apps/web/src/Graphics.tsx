@@ -131,7 +131,7 @@ function Panel({ client, match }: { client: MatchClient; match: Snapshot }) {
       </header>
       <section aria-label="Preview">
         <h2>Preview</h2>
-        <Monitor pitch>
+        <Monitor behind={setup.sport}>
           <StillStage client={client} match={match} cue={cue} />
         </Monitor>
         <div className="buttons">
@@ -145,7 +145,7 @@ function Panel({ client, match }: { client: MatchClient; match: Snapshot }) {
       </section>
       <section aria-label="On air" className={busy || air.bug ? 'hot' : ''}>
         <h2>On air</h2>
-        <Monitor pitch>
+        <Monitor behind={setup.sport}>
           <LiveStage client={client} match={match} />
         </Monitor>
         <div className="buttons">

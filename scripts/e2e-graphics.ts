@@ -236,6 +236,10 @@ async function others() {
   const air = async (sport: Sport['id']) => {
     const m = await open(sport)
     const pitch = await m.page('output?background=pitch', 1920, 1080)
+    check(
+      `${sport}: its own background`,
+      (await pitch.locator('[data-place]').getAttribute('data-place')) === sport,
+    )
     const put = async (change: AirChange, name: string) => {
       await post(`/matches/${m.id}/air`, change)
       await settle(pitch)

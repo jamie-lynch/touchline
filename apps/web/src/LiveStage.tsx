@@ -1,4 +1,4 @@
-import { readClock, type Cue, type Derived, type Team } from '@touchline/core'
+import { readClock, type Contest, type Cue, type Derived, type Team } from '@touchline/core'
 import {
   advance,
   bugContent,
@@ -16,6 +16,7 @@ import {
   type Timing,
 } from '@touchline/graphics'
 import { useEffect, useRef, useState, type ReactNode } from 'react'
+import { Background } from './Background.tsx'
 import type { MatchClient, Snapshot } from './client.ts'
 
 /** The match as the graphics see it, with the clock read once. */
@@ -122,8 +123,8 @@ export function CueStage({ match, cue, timing }: { match: Match; cue: Cue; timin
   return <Stage full={{ content: fullContent(match, cue), timing }} />
 }
 
-/** Scales the 1920 by 1080 stage to the width available. */
-export function Monitor({ children, pitch }: { children: ReactNode; pitch?: boolean }) {
+/** Scales the 1920 by 1080 stage to the width available. Name a sport to put a drawing of its playing area behind. */
+export function Monitor({ children, behind }: { children: ReactNode; behind?: Contest['sport'] }) {
   const box = useRef<HTMLDivElement>(null)
   const [scale, setScale] = useState(0)
   useEffect(() => {
@@ -133,29 +134,8 @@ export function Monitor({ children, pitch }: { children: ReactNode; pitch?: bool
   }, [])
   return (
     <div className="monitor" ref={box}>
-      {pitch && <Pitch />}
+      {behind && <Background sport={behind} />}
       <div style={{ transform: `scale(${scale})` }}>{children}</div>
     </div>
-  )
-}
-
-/** Stands in for the camera, so graphics can be judged against something. */
-function Pitch() {
-  return (
-    <svg viewBox="0 0 1600 900" preserveAspectRatio="none" aria-hidden="true">
-      <rect width="1600" height="400" fill="#8fc3de" />
-      <path d="M0 230Q400 170 800 190T1600 215V390H0Z" fill="#41596b" />
-      <rect y="352" width="1600" height="40" fill="#0b2a18" />
-      <rect y="390" width="1600" height="510" fill="#1e7a3c" />
-      <g fill="#2a8c49">
-        <path d="M360 390H460L-240 900H-540Z" />
-        <path d="M560 390H660L330 900H40Z" />
-        <path d="M760 390H860L920 900H630Z" />
-        <path d="M960 390H1060L1510 900H1210Z" />
-        <path d="M1160 390H1260L2100 900H1800Z" />
-      </g>
-      <path d="M0 470H1600" stroke="#fff" strokeWidth="5" />
-      <path d="M0 760L1600 706" stroke="#fff" strokeWidth="16" />
-    </svg>
   )
 }

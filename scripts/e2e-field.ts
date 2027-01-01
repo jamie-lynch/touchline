@@ -172,6 +172,11 @@ async function run(sport: 'jumping' | 'dressage', label: string, asked: string) 
     })
   const output = await open(1920, 1080)
   await output.goto(`${base}/match/${id}/output?background=pitch`)
+  check(
+    `${sport}: its own background`,
+    await output.locator('[data-place]').getAttribute('data-place'),
+    sport,
+  )
   const stage = output.locator('.tl-stage')
   const show = async (name: string, change: AirChange, want: RegExp) => {
     check(`${sport}: ${name} accepted`, (await air(change)).status, 200)
