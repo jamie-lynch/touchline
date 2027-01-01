@@ -16,5 +16,9 @@ export function Output({ id }: { id: string }) {
     classList.toggle('testing', pitch)
     return () => classList.remove('output', 'testing')
   }, [pitch])
-  return <Monitor pitch={pitch}>{match && <LiveStage client={client} match={match} />}</Monitor>
+  return (
+    <Monitor behind={pitch ? match?.setup.sport : undefined}>
+      {match && <LiveStage client={client} match={match} />}
+    </Monitor>
+  )
 }

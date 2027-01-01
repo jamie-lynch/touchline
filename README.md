@@ -86,7 +86,7 @@ Open a match's **Graphics** page to choose what goes on air. New scores, cards a
 
 `Enter` takes the preview on air, `Esc` clears it, and `B` switches the score bug.
 
-In OBS, add a browser source at 1920 by 1080 with the output address shown on that page. Add `?background=pitch` to the address to see the graphics over a drawn pitch instead.
+In OBS, add a browser source at 1920 by 1080 with the output address shown on that page. Add `?background=pitch` to the address to see the graphics over a drawing of the sport's pitch, court or arena instead.
 
 ## After the match
 

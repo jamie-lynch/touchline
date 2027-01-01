@@ -136,6 +136,11 @@ try {
   const { id: second } = (await post('/matches', match)) as { id: string }
   const output = await open(1920, 1080, 1)
   await output.goto(`${base}/match/${second}/output?background=pitch`)
+  check(
+    'tennis: its own background',
+    await output.locator('[data-place]').getAttribute('data-place'),
+    'tennis',
+  )
   const control = await open()
   await control.goto(`${base}/match/${second}/graphics`)
   let next = 0
