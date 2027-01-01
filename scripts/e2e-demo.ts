@@ -2,6 +2,7 @@
  * Uses the built demo as a visitor would, served from a folder with no server behind it, the way
  * GitHub Pages does.
  */
+import { sportNames } from '@touchline/core'
 import { createReadStream, existsSync, mkdirSync, statSync } from 'node:fs'
 import { createServer } from 'node:http'
 import { createRequire } from 'node:module'
@@ -122,10 +123,12 @@ try {
 
   const count = () => home.locator('.matches li').count()
   await home.locator('.matches li').first().waitFor()
-  check('the played match is listed', (await count()) === 9, await count())
+  check('the played match is listed', (await count()) === sportNames.length + 1, await count())
   await home.getByRole('button', { name: 'Reset demo' }).click()
   await home.getByRole('button', { name: 'Yes, delete my matches' }).click()
-  await home.waitForFunction('document.querySelectorAll(".matches li").length === 8')
+  await home.waitForFunction(
+    `document.querySelectorAll(".matches li").length === ${sportNames.length}`,
+  )
   check('reset puts the starter matches back', true)
 
   const phone = await browser.newContext({ viewport: { width: 390, height: 800 } })

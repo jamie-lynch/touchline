@@ -1,4 +1,5 @@
 import {
+  isField,
   readContest,
   sportNames,
   type Contest,
@@ -8,6 +9,7 @@ import {
 import { useEffect, useState } from 'react'
 import type { MatchSummary } from '@touchline/service'
 import { ApiError, api, go } from './router.ts'
+import { SetupField } from './SetupField.tsx'
 import { SetupTeams } from './SetupTeams.tsx'
 import { SetupTennis } from './SetupTennis.tsx'
 
@@ -100,13 +102,21 @@ export function Setup({ id }: { id?: string }) {
               </label>
             ))}
           </fieldset>
-          {sport === 'tennis' ? (
+          {sport === 'jumping' || sport === 'dressage' ? (
+            <SetupField
+              // The two forms share nothing but the start list, so each starts afresh.
+              key={sport}
+              {...shared}
+              sport={sport}
+              {...(current && isField(current) && { current })}
+            />
+          ) : sport === 'tennis' ? (
             <SetupTennis {...shared} {...(current?.sport === 'tennis' && { current })} />
           ) : (
             <SetupTeams
               {...shared}
               sportId={sport}
-              {...(current && current.sport !== 'tennis' && { current })}
+              {...(current && !isField(current) && current.sport !== 'tennis' && { current })}
             />
           )}
           {alerts}

@@ -21,8 +21,8 @@ export function Banner() {
       <p>
         Touchline logs a match as it happens, then turns the log into broadcast graphics, a clip
         list and a report. It covers rugby union and league, football, hockey, Gaelic football,
-        hurling, basketball and tennis. Watch a scripted match play itself, open one of the finished
-        ones below, or set up your own.
+        hurling, basketball, tennis, show jumping and dressage. Watch a scripted match play itself,
+        open one of the finished ones below, or set up your own.
       </p>
       <div className="buttons">
         {playing ? (

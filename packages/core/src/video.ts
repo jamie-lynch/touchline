@@ -158,7 +158,7 @@ const quote = (v: string | number) => {
 export function toCsv(setup: Contest, rows: readonly LogRow[]): string {
   const headings = [
     ...['Recording', 'In', 'Out', 'Moment'],
-    ...shapeOf(setup).columns,
+    ...shapeOf(setup).columns(setup),
     ...['Highlight', 'Note'],
   ]
   const lines = rows.map((r) => {
@@ -179,13 +179,16 @@ export function toCsv(setup: Contest, rows: readonly LogRow[]): string {
 /** Everything about a match in one file: what was logged, and what was worked out from it. */
 export function toJson(setup: Contest, events: readonly ContestEvent[], video: Video): string {
   const shape = shapeOf(setup)
-  const log = videoLog(setup, events, video).map(({ event, clip, video, score, highlight }) => ({
-    event,
-    clip,
-    video,
-    score,
-    highlight,
-  }))
+  const log = videoLog(setup, events, video).map(
+    ({ event, what, clip, video, score, highlight }) => ({
+      event,
+      what,
+      clip,
+      video,
+      score,
+      highlight,
+    }),
+  )
   const result = shape.result(setup, shape.derive(setup, events))
   return JSON.stringify({ match: setup, result, video, log, events }, null, 2)
 }

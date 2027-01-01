@@ -112,7 +112,7 @@ export function Report({ match }: { match: Snapshot }) {
     return (
       <section className="report">
         <h2>Match report</h2>
-        <p>The report is written from the log once the match has kicked off.</p>
+        <p>The report is written from the log once something has been logged.</p>
       </section>
     )
   const edit = (part: Partial<SavedReport>) =>

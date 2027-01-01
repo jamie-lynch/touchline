@@ -1104,3 +1104,55 @@ html.output.testing body {
 .names.short {
   grid-template-columns: 1fr 64px;
 }
+
+/* Dressage and show jumping. */
+.teams.field input:not([type='checkbox'], [type='color']),
+.teams.field select {
+  width: 100%;
+}
+.board.ride {
+  grid-template-columns: 1fr auto;
+}
+.board.ride h1 {
+  font: 700 38px/1.2 var(--narrow);
+}
+.board.ride h1 span {
+  font-weight: 500;
+}
+.board.ride .clock {
+  font: 700 38px/1.2 var(--narrow);
+  font-variant-numeric: tabular-nums;
+}
+.board.ride p b {
+  font-size: 34px;
+}
+.standings + .standings,
+.sheet,
+.scroll + .scroll {
+  margin-top: 18px;
+}
+.standings td,
+.standings th,
+.sheet td,
+.sheet th {
+  text-align: left;
+}
+.standings td {
+  width: auto;
+  white-space: nowrap;
+}
+.standings th[scope='row'] {
+  width: 50%;
+}
+.standings tr.out {
+  color: var(--soft);
+}
+.sheet tr.now {
+  background: var(--tint);
+}
+.sheet th button {
+  padding: 2px 4px;
+  border: 0;
+  background: none;
+  text-align: left;
+}

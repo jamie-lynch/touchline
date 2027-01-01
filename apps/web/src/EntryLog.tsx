@@ -58,8 +58,7 @@ export function EntryLog({
                 <span>{shape.when(setup, state, fact)}</span>
                 <i
                   style={{
-                    background:
-                      'team' in fact && fact.team ? setup.teams[fact.team].colour : 'transparent',
+                    background: shape.colour(setup, fact) ?? 'transparent',
                   }}
                 />
                 <span>{shape.describe(setup, fact)}</span>

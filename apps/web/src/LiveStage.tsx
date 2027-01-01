@@ -21,7 +21,12 @@ import type { MatchClient, Snapshot } from './client.ts'
 /** The match as the graphics see it, with the clock read once. */
 export const matchAt = (d: Derived, now: Date): Match => ({
   ...d,
-  clockMs: d.shape === 'timed' ? readClock(d.state.clock, now) : 0,
+  clockMs:
+    d.shape === 'timed'
+      ? readClock(d.state.clock, now)
+      : d.shape === 'field' && d.state.current?.startedAt
+        ? Math.max(0, now.getTime() - d.state.current.startedAt)
+        : 0,
 })
 
 const keyed = <T,>(cue: Cue | undefined, content: T | null) =>

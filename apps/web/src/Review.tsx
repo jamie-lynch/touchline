@@ -16,6 +16,8 @@ import { AddEntry } from './AddEntry.tsx'
 import { isDemo } from './backend.ts'
 import type { MatchClient, Snapshot } from './client.ts'
 import { download } from './download.ts'
+import { EditRide } from './EditRide.tsx'
+import { restoreField } from './field-entry.ts'
 import { EditPoint } from './EditPoint.tsx'
 import { EditEntry } from './EditEntry.tsx'
 import { ExportGraphics } from './ExportGraphics.tsx'
@@ -35,6 +37,7 @@ export function Review({ id }: { id: string }) {
 function Desk({ client, match }: { client: MatchClient; match: Snapshot }) {
   const { setup, events, state, video } = match
   const shape = shapeOf(setup)
+  const words = shape.words(setup)
   const [editing, setEditing] = useState<string>()
   const [adding, setAdding] = useState(false)
   const [all, setAll] = useState(false)
@@ -134,9 +137,7 @@ function Desk({ client, match }: { client: MatchClient; match: Snapshot }) {
           <h2>Clips</h2>
           <label className="choice">
             <input type="checkbox" checked={all} onChange={(e) => setAll(e.target.checked)} />
-            {match.shape === 'timed'
-              ? 'Show stats, clock and voided entries'
-              : 'Show every point, and voided entries'}
+            {words.all}
           </label>
           {match.shape === 'timed' ? (
             <button
@@ -146,7 +147,7 @@ function Desk({ client, match }: { client: MatchClient; match: Snapshot }) {
               Add a missed entry
             </button>
           ) : (
-            <span>To add a missed point, open the one before it.</span>
+            <span>{words.missed}</span>
           )}
         </div>
         {rows.length === 0 ? (
@@ -269,6 +270,15 @@ function Desk({ client, match }: { client: MatchClient; match: Snapshot }) {
           onRestore={() => client.log(restoreTennis({ ...match, newId }, editing))}
         />
       )}
+      {editing && match.shape === 'field' && (
+        <EditRide
+          match={match}
+          id={editing}
+          onClose={() => setEditing(undefined)}
+          onLog={(d) => client.log(d)}
+          onRestore={() => client.log(restoreField({ ...match, newId }, editing))}
+        />
+      )}
       {editing && match.shape === 'timed' && (
         <EditEntry
           match={match}
@@ -292,13 +302,13 @@ function Desk({ client, match }: { client: MatchClient; match: Snapshot }) {
 
 const isFact = (e: { type: string }) => e.type !== 'amend' && e.type !== 'void'
 const colourOf = ({ setup }: Snapshot, e: ContestFact) =>
-  'team' in e && e.team ? setup.teams[e.team].colour : 'transparent'
+  shapeOf(setup).colour(setup, e) ?? 'transparent'
 
 function SyncMarks({ match, client }: { match: Snapshot; client: MatchClient }) {
   const { setup, events, video } = match
   const rows = useMemo(() => videoLog(setup, events, video), [setup, events, video])
   const starts = rows.filter(({ event: e }) =>
-    e.type === 'period' ? e.action === 'start' : e.type === 'start',
+    e.type === 'period' ? e.action === 'start' : e.type === 'start' || e.type === 'enter',
   )
   const moments = [...starts, ...rows.filter((r) => r.clip)]
   const marked = new Set(video.marks.map((m) => m.eventId))
@@ -320,8 +330,8 @@ function SyncMarks({ match, client }: { match: Snapshot; client: MatchClient }) 
     <section>
       <h2>Video sync</h2>
       <p>
-        Find one moment in the video, such as kick-off or the first point, and enter its timecode.
-        Add another mark for each time the recording stopped.
+        Find one moment in the video, such as {shapeOf(setup).words(setup).sync}, and enter its
+        timecode. Add another mark for each time the recording stopped.
       </p>
       {video.marks.length > 0 && (
         <ul className="marks">
@@ -343,7 +353,7 @@ function SyncMarks({ match, client }: { match: Snapshot; client: MatchClient }) 
         </ul>
       )}
       {eventId === undefined ? (
-        <p>Sync marks can be added once the match has kicked off.</p>
+        <p>Sync marks can be added once something has been logged.</p>
       ) : (
         <form
           className="mark"

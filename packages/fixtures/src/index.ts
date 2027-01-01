@@ -10,6 +10,7 @@ import {
   type TennisSetup,
 } from '@touchline/core'
 import { basketballEvents, basketballSetup } from './basketball.ts'
+import { dressageEvents, dressageSetup, jumpingEvents, jumpingSetup } from './field.ts'
 import { gaelicEvents, gaelicSetup } from './gaelic.ts'
 import { hockeyEvents, hockeySetup } from './hockey.ts'
 import { hurlingEvents, hurlingSetup } from './hurling.ts'
@@ -20,6 +21,7 @@ import { tennisEvents, tennisSetup } from './tennis.ts'
 
 export * from './script.ts'
 export * from './tennis.ts'
+export * from './field.ts'
 
 /** A scripted match in each sport played against the clock. */
 export const timedFixtures: Record<Sport['id'], { setup: MatchSetup; events: MatchEvent[] }> = {
@@ -39,6 +41,8 @@ export const fixtures = {
     setup: TennisSetup
     events: TennisEvent[]
   },
+  jumping: { setup: jumpingSetup, events: jumpingEvents },
+  dressage: { setup: dressageSetup, events: dressageEvents },
 } satisfies Record<Contest['sport'], { setup: Contest; events: ContestEvent[] }>
 
 /**

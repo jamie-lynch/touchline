@@ -8,6 +8,7 @@ import {
   type FullContent,
 } from './content.ts'
 import { reveal, type Timing } from './layer.ts'
+import type { RideBug } from './field.ts'
 import type { RallyBug } from './tennis.ts'
 
 export const STAGE = { width: 1920, height: 1080 }
@@ -48,6 +49,7 @@ const fit = (text: string, size: number, chars: number): CSSProperties => ({
 const FLASH_MS = 3000
 
 function Bug({ content, timing, changed }: NonNullable<StageProps['bug']>) {
+  if (content.kind === 'ride') return <RideBar content={content} timing={timing} />
   return content.kind === 'rally' ? (
     <RallyBoard content={content} timing={timing} />
   ) : (
@@ -87,6 +89,27 @@ function RallyBoard({ content, timing }: { content: RallyBug; timing: Timing }) 
         })}
       </div>
       <div className="tl-notes">{content.note && <span>{content.note}</span>}</div>
+    </div>
+  )
+}
+
+function RideBar({ content, timing }: { content: RideBug; timing: Timing }) {
+  const { colour, number, name, score, clock, notes } = content
+  return (
+    <div className="tl-bug" style={wipe(reveal(timing))}>
+      <div className="tl-bar">
+        <span className="tl-ride-number" style={onColour(colour)}>
+          {number}
+        </span>
+        <span className="tl-ride">{name}</span>
+        {score && <span className="tl-points">{score}</span>}
+        {clock && <span className="tl-clock">{clock}</span>}
+      </div>
+      <div className="tl-notes">
+        {notes.map((n) => (
+          <span key={n}>{n}</span>
+        ))}
+      </div>
     </div>
   )
 }
@@ -236,6 +259,41 @@ function Full({ content, timing }: NonNullable<StageProps['full']>) {
           ))}
         </div>
         <p style={inner}>{[phase, length].filter(Boolean).join(', ')}</p>
+      </div>
+    )
+  }
+  if (content.kind === 'table') {
+    const { title, phase, colour, heads, rows, empty } = content
+    const columns = `130px minmax(0, 1fr) ${heads.map(() => 'minmax(190px, auto)').join(' ')}`
+    return (
+      <div className="tl-full tl-table" style={wipe(frame)}>
+        <header style={onColour(colour)}>
+          <b style={fit(title, 84, phase ? 22 : 30)}>{title}</b>
+          {phase && <em style={fit(phase, 44, 24)}>{phase}</em>}
+        </header>
+        <div className="tl-body" style={inner}>
+          {rows.length === 0 && <p>{empty}</p>}
+          {rows.length > 0 && heads.length > 0 && (
+            <div className="tl-heads" style={{ gridTemplateColumns: columns }}>
+              <span />
+              <span />
+              {heads.map((h) => (
+                <span key={h}>{h}</span>
+              ))}
+            </div>
+          )}
+          {rows.map((r, i) => (
+            <div key={i} className="tl-place" style={{ gridTemplateColumns: columns }}>
+              <b>{r.mark}</b>
+              <span style={fit(`${r.name} ${r.detail}`, 40, 46)}>
+                {r.name} <i>{r.detail}</i>
+              </span>
+              {r.values.map((v, j) => (
+                <strong key={j}>{v}</strong>
+              ))}
+            </div>
+          ))}
+        </div>
       </div>
     )
   }

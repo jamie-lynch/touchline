@@ -279,7 +279,7 @@ describe('saving', () => {
     server.mode = 'up'
     await expect.poll(() => c.snapshot()!.waiting).toBe(0)
     expect(server.events).toHaveLength(2)
-    expect(c.snapshot()!.state.score).toMatchObject({ home: 5 })
+    expect(c.snapshot()!.state).toMatchObject({ score: { home: 5 } })
     c.close()
   })
 
@@ -293,7 +293,7 @@ describe('saving', () => {
     server.mode = 'up'
     const after = server.client()
     await expect.poll(() => server.events.length).toBe(2)
-    await expect.poll(() => after.snapshot()?.state.score).toMatchObject({ home: 5 })
+    await expect.poll(() => after.snapshot()?.state).toMatchObject({ score: { home: 5 } })
     after.close()
   })
 
