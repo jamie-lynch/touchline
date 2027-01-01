@@ -44,7 +44,7 @@ it('clears only its own data', () => {
   create(service)
   store.clear()
   expect(kv.length).toBe(1)
-  expect(store.isNew).toBe(true)
+  expect(store.list()).toEqual([])
 })
 
 it('does not take off a caption that another tab has replaced', () => {

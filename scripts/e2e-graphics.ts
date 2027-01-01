@@ -285,7 +285,20 @@ async function others() {
     await put({ slot: 'full', cue: { type: 'timeline' } }, 'timeline')
     await put({ slot: 'full', cue: { type: 'score' } }, 'score')
   }
-  await Promise.all([hockey(), league(), gaelic(), hurling()])
+  const basketball = async () => {
+    const { playTo, pitch, put } = await air('basketball')
+    const fifth = await playTo((e) => e.type === 'foul' && e.period === 'q4' && e.player === 33)
+    await put({ slot: 'bug', on: true }, 'bug')
+    check('basketball: team fouls on the bug', await shows(pitch, 'Fouls 4, bonus to HAR'))
+    await put({ slot: 'caption', cue: { type: 'event', eventId: fifth.id } }, 'caption')
+    check('basketball: a player fouling out', await shows(pitch, 'out of the game'))
+    await playTo((e) => e.type === 'fullTime')
+    await put({ slot: 'full', cue: { type: 'score' } }, 'score')
+    await put({ slot: 'full', cue: { type: 'timeline' } }, 'timeline')
+    await put({ slot: 'full', cue: { type: 'stats' } }, 'stats')
+    await put({ slot: 'full', cue: { type: 'lineup', team: 'home' } }, 'line-up')
+  }
+  await Promise.all([hockey(), league(), gaelic(), hurling(), basketball()])
 }
 
 try {

@@ -3,9 +3,9 @@ import { applyCorrections } from './corrections.ts'
 import { describeEvent } from './describe.ts'
 import { opponent, type EventOf, type MatchEvent, type PerTeam, type Team } from './events.ts'
 import { formatMinute, resultText, sideScore, type Standing } from './format.ts'
-import { sportOf, type MatchSetup } from './match.ts'
+import { shirt, sportOf, type MatchSetup } from './match.ts'
 import type { Period, Sport } from './sports.ts'
-import { deriveMatch, possessionShare, type MatchState } from './state.ts'
+import { deriveMatch, possessionShare, type MatchState, type TimelineEntry } from './state.ts'
 
 /** A report someone has edited or had written. Until then it is worked out from the log. */
 export const savedReport = z.strictObject({
@@ -28,7 +28,7 @@ const teams: Team[] = ['home', 'away']
 /** Player's name, or their number if they aren't in the squad. Empty if nobody was entered. */
 export function playerName(setup: MatchSetup, team: Team, player: number | undefined): string {
   if (player === undefined) return ''
-  return setup.teams[team].squad.find((p) => p.number === player)?.name ?? `Number ${player}`
+  return setup.teams[team].squad.find((p) => p.number === player)?.name ?? `Number ${shirt(player)}`
 }
 
 /** Scores that counted for a team, grouped by kind: "Tries: Reid 10', 79'". */
@@ -38,6 +38,7 @@ export function scorers(
   team: Team,
 ): { label: string; names: string }[] {
   const sport = sportOf(setup)
+  if (sport.highScoring) return pointTotals(setup, sport, state, team)
   if (sport.goalPoints) return totals(setup, sport, state, team)
   return Object.entries(sport.scores).flatMap(([id, kind]) => {
     const by = kind.creditsOpponent ? opponent(team) : team
@@ -59,6 +60,70 @@ export function scorers(
       },
     ]
   })
+}
+
+/** Everyone's points, most first: "Reid 22, Dunn 14". */
+function pointTotals(setup: MatchSetup, sport: Sport, state: MatchState, team: Team) {
+  const names = playerPoints(setup, sport, state, team).map(
+    (p) => `${p.name || 'Unnamed'} ${p.points}`,
+  )
+  return names.length ? [{ label: 'Points', names: names.join(', ') }] : []
+}
+
+/** Points for each player, most first, in the periods given or the whole match. */
+function playerPoints(
+  setup: MatchSetup,
+  sport: Sport,
+  state: MatchState,
+  team: Team,
+  periods?: readonly string[],
+) {
+  const by = new Map<string, number>()
+  for (const { event: e } of state.timeline)
+    if (e.type === 'score' && e.team === team && (!periods || periods.includes(e.period!))) {
+      const name = playerName(setup, team, e.player)
+      by.set(name, (by.get(name) ?? 0) + sport.scores[e.kind]!.points)
+    }
+  return [...by].map(([name, points]) => ({ name, points })).sort((a, b) => b.points - a.points)
+}
+
+/** Points by one side with none in reply. */
+export interface ScoringRun {
+  team: Team
+  points: number
+  /** The score that finished it. */
+  last: TimelineEntry
+}
+/** Shorter runs than this happen all the time. */
+const RUN = 8
+export function scoringRuns(setup: MatchSetup, state: MatchState): ScoringRun[] {
+  const sport = sportOf(setup)
+  const runs: ScoringRun[] = []
+  for (const entry of state.timeline) {
+    const { event: e } = entry
+    if (e.type !== 'score') continue
+    const { points } = sport.scores[e.kind]!
+    const run = runs.at(-1)
+    if (run?.team === e.team) Object.assign(run, { points: run.points + points, last: entry })
+    else runs.push({ team: e.team, points, last: entry })
+  }
+  return runs.filter((r) => r.points >= RUN)
+}
+
+/** What each side scored in each period that has started. */
+export function periodScores(setup: MatchSetup, state: MatchState) {
+  const sport = sportOf(setup)
+  return sport.periods
+    .filter((p) => p.id in state.periodLengths && !p.shootout)
+    .map((period) => {
+      const score: PerTeam<number> = { home: 0, away: 0 }
+      for (const { event: e } of state.timeline)
+        if (e.type === 'score' && e.period === period.id) {
+          const kind = sport.scores[e.kind]!
+          score[kind.creditsOpponent ? opponent(e.team) : e.team] += kind.points
+        }
+      return { period, score }
+    })
 }
 
 /** Scorers in Gaelic games, by how much each scored: "Reid 1-4 (0-2f), Dunn 0-3". */
@@ -109,13 +174,13 @@ export function layOut(setup: MatchSetup, events: readonly MatchEvent[], story: 
   const stats = [
     ...state.stats
       .filter((s) => s.values.home || s.values.away)
-      .map((s) => [s.label, s.values.home, s.values.away]),
+      .map((s) => [s.label, ...teams.map((t) => `${s.values[t]}${s.unit ?? ''}`)]),
     ...(share ? [['Possession', `${share.home}%`, `${share.away}%`]] : []),
   ]
   const lists = teams.flatMap((t) => {
     const list = scorers(setup, state, t).map((s) =>
       // The heading above says so already.
-      s.label === 'Scorers' ? s.names : `${s.label}: ${s.names}`,
+      s.label === 'Scorers' || s.label === 'Points' ? s.names : `${s.label}: ${s.names}`,
     )
     return list.length ? [`**${plain(setup.teams[t].name)}** ${plain(list.join('. '))}.`] : []
   })
@@ -164,7 +229,7 @@ function moments(setup: MatchSetup, state: MatchState): Moment[] {
   let before = nil
   for (const { event, score, goals, secondCard } of state.timeline) {
     const after = { score, goals }
-    if (event.type === 'sub') continue
+    if (event.type === 'sub' || event.type === 'foul') continue
     const follows = event.type === 'score' ? sport.scores[event.kind]!.follows : undefined
     const last = found.findLast((m) => m.event.type === 'score')
     if (
@@ -196,6 +261,10 @@ function tellStory(setup: MatchSetup, events: readonly MatchEvent[]): Story | nu
 
   const paragraphs = [opening(setup, state, timed, scoreAfter)]
   for (const p of timed) {
+    if (sport.highScoring) {
+      paragraphs.push(periodStory(setup, state, p, scoreAfter(p), p === timed.at(-1)))
+      continue
+    }
     const here = all.filter((m) => m.event.period === p.id)
     const said = here.map((m) => sentence(setup, m, all)).filter(Boolean)
     const minor = overTheBar(setup, here)
@@ -213,6 +282,52 @@ function tellStory(setup: MatchSetup, events: readonly MatchEvent[]): Story | nu
     headline: headlineScore(setup, state),
     paragraphs: paragraphs.filter(Boolean),
   }
+}
+
+/** One period of a game with too many scores to tell one by one. */
+function periodStory(
+  setup: MatchSetup,
+  state: MatchState,
+  p: Period,
+  after: Standing,
+  latest: boolean,
+): string {
+  const sport = sportOf(setup)
+  const name = (t: Team) => setup.teams[t].name
+  const { score } = periodScores(setup, state).find((x) => x.period === p)!
+  const over = !state.clock.open || state.clock.period !== p.id
+  const side = leader({ score })
+  const big = side ? Math.max(score.home, score.away) : score.home
+  const small = side ? Math.min(score.home, score.away) : score.away
+  const title = `${p.phrase[0]!.toUpperCase()}${p.phrase.slice(1)}`
+  const said = [
+    !over
+      ? `${title} stands at ${big}–${small}${side ? ` to ${name(side)}` : ''}.`
+      : side
+        ? `${name(side)} won ${p.phrase} ${big}–${small}.`
+        : `${title} was shared ${big}–${small}.`,
+  ]
+  for (const r of scoringRuns(setup, state).filter((r) => r.last.event.period === p.id)) {
+    const minute = ordinal(parseInt(formatMinute(sport, p.id, r.last.event.clockMs)))
+    said.push(
+      `${name(r.team)} scored ${r.points} points in a row up to the ${minute} minute, making it ${result(setup, r.last)}.`,
+    )
+  }
+  const best = teams
+    .flatMap((t) => playerPoints(setup, sport, state, t, [p.id]).map((x) => ({ ...x, t })))
+    .filter((x) => x.name)
+    .sort((a, b) => b.points - a.points)
+  if (best[0] && best[0].points >= 5 && best[0].points > (best[1]?.points ?? 0))
+    said.push(`${best[0].name} had ${best[0].points} of ${possessive(name(best[0].t))} points.`)
+  for (const t of state.timeline)
+    if (t.fouledOut && t.event.type === 'foul' && t.event.period === p.id)
+      said.push(
+        `${playerName(setup, t.event.team, t.event.player)} was out of the game on fouls for ${name(t.event.team)} in the ${ordinal(parseInt(formatMinute(sport, p.id, t.event.clockMs)))} minute.`,
+      )
+  // After the first period, the lead is the score already given.
+  if (over && !latest && p !== sport.periods[0])
+    said.push(`${standing(setup, after)} at ${p.breakName}.`)
+  return said.join(' ')
 }
 
 /** Harbour 24–19 Northgate, or Harbour 1-12 Northgate 0-13. */
@@ -279,7 +394,9 @@ function opening(
     const kicks = kicksText({ home: s.home.scored, away: s.away.scored })
     return `${beat} ${kicks} ${way} after a ${result(setup, state)} draw.`
   }
-  const extra = timed.some((p) => p.extra) ? ' after extra time' : ''
+  const extra = timed.some((p) => p.extra)
+    ? ` after ${sportOf(setup).extraName ?? 'extra time'}`
+    : ''
   const interval = timed.length > 1 ? timed.find((p) => p.breakShort === 'HT') : undefined
   const half = interval && scoreAfter(interval)
   const behind = half && leader(half) === opponent(winner)
@@ -399,7 +516,9 @@ export function reportFacts(setup: MatchSetup, events: readonly MatchEvent[]): s
   const order = (p: string | null) => sport.periods.findIndex((x) => x.id === p)
   const scoreAfter = new Map(state.timeline.map((t) => [t.event.id, t]))
   const lines = facts
-    .filter((e) => ['period', 'score', 'card', 'sub', 'shootout', 'highlight'].includes(e.type))
+    .filter((e) =>
+      ['period', 'score', 'card', 'foul', 'sub', 'shootout', 'highlight'].includes(e.type),
+    )
     .toSorted((a, b) => order(a.period) - order(b.period) || a.clockMs - b.clockMs || a.seq - b.seq)
     .map((e) => {
       const entry = scoreAfter.get(e.id)
@@ -408,6 +527,7 @@ export function reportFacts(setup: MatchSetup, events: readonly MatchEvent[]): s
         'team' in e && e.team && setup.teams[e.team].name,
         describeEvent(setup, e),
         entry?.secondCard && `${secondCardName(sport)}, so sent off`,
+        entry?.fouledOut && 'out of the game on fouls',
         entry?.event.type === 'score' && `score now ${resultText(sport, entry)}`,
       ]
         .filter(Boolean)
@@ -477,6 +597,9 @@ export function checkReport(
     // 1-12 is one side's score in Gaelic games, so each side's is checked by itself.
     if (sport.goalPoints) for (const t of teams) scores.add(sideScore(sport, entry, t))
   }
+  // Each quarter has a score of its own, and which a report may give.
+  if (sport.highScoring)
+    for (const { score } of periodScores(setup, state)) scores.add(`${score.home}-${score.away}`)
   // So are the players' own totals, such as "Reid 1-4 (0-2f)".
   if (sport.goalPoints)
     for (const t of teams)

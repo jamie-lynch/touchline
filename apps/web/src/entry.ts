@@ -1,11 +1,13 @@
 import {
   globalKeys,
   opponent,
+  parseShirt,
   sportOf,
   undoTarget,
   voidOf,
   type CardKind,
   type EventBody,
+  type FoulKind,
   type MatchEvent,
   type MatchSetup,
   type MatchState,
@@ -56,9 +58,10 @@ export function press(entry: Entry, key: string, ctx: Context): Result {
   if (entry.step !== 'player' && entry.step !== 'sub') return command(entry, k, ctx)
 
   if (/^\d$/.test(k)) {
-    // Shirt numbers have two digits at most and never start with zero.
-    if (entry.digits.length === 2 || (entry.digits === '' && k === '0')) return { entry, log: [] }
-    return { entry: { ...entry, digits: entry.digits + k }, log: [] }
+    const digits = entry.digits + k
+    const number = parseShirt(digits)
+    const zero = digits.startsWith('0') && !sportOf(ctx.setup).zeroShirts
+    return { entry: number === null || zero ? entry : { ...entry, digits }, log: [] }
   }
   if (k === 'Backspace') return { entry: { ...entry, digits: entry.digits.slice(0, -1) }, log: [] }
   if (k === 'Escape') return { entry: idle, log: [] }
@@ -66,14 +69,14 @@ export function press(entry: Entry, key: string, ctx: Context): Result {
     return entry.step === 'player' ? { entry: idle, log: [] } : { entry, log: [] }
 
   if (entry.step === 'player') {
-    const log = entry.digits ? [amendPlayer(ctx, entry.eventId, Number(entry.digits))] : []
+    const log = entry.digits ? [amendPlayer(ctx, entry.eventId, parseShirt(entry.digits)!)] : []
     if (k === 'Enter') return { entry: idle, log }
     // Play has moved on, so keep the number typed so far and handle the new key.
     const next = command(idle, k, ctx)
     return { ...next, log: [...log, ...next.log] }
   }
 
-  if (k === 'Enter') return pickSub(entry, Number(entry.digits), ctx)
+  if (k === 'Enter') return pickSub(entry, parseShirt(entry.digits)!, ctx)
   const next = command(idle, k, ctx)
   return { ...next, message: next.message ?? 'Substitution not logged' }
 }
@@ -131,10 +134,11 @@ function command(entry: Entry, k: string, ctx: Context): Result {
   const score = keys ? undefined : Object.entries(sport.scores).find(([, s]) => s.key === k)
   const tally = keys ? undefined : Object.entries(sport.tallies).find(([, t]) => t.key === k)
   const card = Object.entries(sport.cards).find(([, c]) => c.key === k)
+  const foul = Object.entries(sport.fouls?.kinds ?? {}).find(([, f]) => f.key === k)
   const isSub = k === sport.subKey
-  if (kick === undefined && !score && !tally && !card && !isSub) return no()
+  if (kick === undefined && !score && !tally && !card && !foul && !isSub) return no()
   if (!team) return no('Choose a team first: F or J')
-  if (!clock.period && !card && !isSub) return no('Start the match first')
+  if (!clock.period && !card && !foul && !isSub) return no('Start the match first')
 
   if (isSub) return { entry: { step: 'sub', team, digits: '' }, log: [] }
   if (tally) return one({ type: 'tally', stat: tally[0], team })
@@ -151,6 +155,13 @@ function command(entry: Entry, k: string, ctx: Context): Result {
     return {
       entry: teamAward ? idle : awaiting(label),
       log: [{ id, body: { type: 'score', kind, team } }],
+    }
+  }
+  if (foul) {
+    const [kind, { label, bench }] = foul
+    return {
+      entry: bench ? idle : awaiting(label),
+      log: [{ id, body: { type: 'foul', kind: kind as FoulKind, team } }],
     }
   }
   if (card) {
@@ -195,7 +206,7 @@ export interface PeriodStep {
 /** What can happen next: kick off, end the period, or finish. The first is the usual one. */
 export function periodSteps({ setup, state }: Pick<Context, 'setup' | 'state'>): PeriodStep[] {
   if (state.finished) return []
-  const { periods } = sportOf(setup)
+  const { periods, noDraws } = sportOf(setup)
   const { clock, score } = state
   const index = periods.findIndex((p) => p.id === clock.period)
   const current = periods[index]
@@ -217,5 +228,7 @@ export function periodSteps({ setup, state }: Pick<Context, 'setup' | 'state'>):
     : []
   if (!current?.canEnd) return start
   // Extra time was only played to find a winner, so a level score means carrying on.
-  return current.extra && score.home === score.away ? [...start, fullTime] : [fullTime, ...start]
+  return (current.extra || noDraws) && score.home === score.away
+    ? [...start, fullTime]
+    : [fullTime, ...start]
 }

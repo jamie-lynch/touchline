@@ -2,8 +2,16 @@ import { z } from 'zod'
 import type { Team } from './events.ts'
 import { sports, withPeriodLength, type MatchSettings, type Sport } from './sports.ts'
 
+/** Basketball players can wear 00 as well as 0, so it needs a number of its own. */
+export const DOUBLE_ZERO = 100
+/** A shirt number as it is worn. */
+export const shirt = (n: number): string => (n === DOUBLE_ZERO ? '00' : String(n))
+/** Reads a shirt number. null if it isn't one. */
+export const parseShirt = (text: string): number | null =>
+  text === '00' ? DOUBLE_ZERO : /^(0|[1-9]\d?)$/.test(text) ? Number(text) : null
+
 const player = z.strictObject({
-  number: z.int().min(1).max(99),
+  number: z.int().min(0).max(DOUBLE_ZERO),
   name: z.string().trim().min(1).max(60),
 })
 
@@ -20,23 +28,39 @@ const teamSheet = z
     const numbers = squad.map((p) => p.number)
     const repeated = numbers.find((n, i) => numbers.indexOf(n) !== i)
     if (repeated !== undefined)
-      ctx.addIssue({ code: 'custom', path: ['squad'], message: `Two players wear ${repeated}` })
+      ctx.addIssue({
+        code: 'custom',
+        path: ['squad'],
+        message: `Two players wear ${shirt(repeated)}`,
+      })
     if (new Set(starters).size !== starters.length || starters.some((n) => !numbers.includes(n)))
       ctx.addIssue({ code: 'custom', path: ['starters'], message: 'Starters must be in the squad' })
   })
 
-export const newMatchSchema = z.strictObject({
-  sport: z.enum(Object.keys(sports) as Sport['id'][]),
-  teams: z.strictObject({ home: teamSheet, away: teamSheet }),
-  settings: z
-    .strictObject({
-      maxSubs: z.int().min(0).max(99),
-      sinBinMs: z.int().positive().nullable(),
-      periodMs: z.int().min(60_000).max(3_600_000),
-    })
-    .partial()
-    .optional(),
-})
+export const newMatchSchema = z
+  .strictObject({
+    sport: z.enum(Object.keys(sports) as Sport['id'][]),
+    teams: z.strictObject({ home: teamSheet, away: teamSheet }),
+    settings: z
+      .strictObject({
+        maxSubs: z.int().min(0).max(99),
+        sinBinMs: z.int().positive().nullable(),
+        periodMs: z.int().min(60_000).max(3_600_000),
+        foulLimit: z.int().min(1).max(10),
+      })
+      .partial()
+      .optional(),
+  })
+  .superRefine(({ sport, teams }, ctx) => {
+    if (sports[sport].zeroShirts) return
+    for (const t of ['home', 'away'] as const)
+      if (teams[t].squad.some((p) => p.number < 1 || p.number === DOUBLE_ZERO))
+        ctx.addIssue({
+          code: 'custom',
+          path: ['teams', t, 'squad'],
+          message: 'Shirt numbers start at 1',
+        })
+  })
 
 export type NewMatch = z.infer<typeof newMatchSchema>
 export type MatchSetup = NewMatch & { id: string }

@@ -9,6 +9,9 @@ import {
   resultText,
   scorers,
   secondCardName,
+  periodScores,
+  scoringRuns,
+  shirt,
   showClock,
   sideScore,
   possessionShare,
@@ -96,7 +99,8 @@ export function phase({ setup, state }: Pick<Match, 'setup' | 'state'>): string 
   const period = sportOf(setup).periods.find((p) => p.id === state.clock.period)
   if (!period) return ''
   // Golden point can finish in either half of extra time.
-  if (state.finished && !period.shootout) return period.extra ? 'AET' : 'FT'
+  if (state.finished && !period.shootout)
+    return period.extra ? (sportOf(setup).extraShort ?? 'AET') : 'FT'
   return state.clock.open ? period.short : period.breakShort
 }
 
@@ -108,6 +112,7 @@ const shootoutLine = (setup: MatchSetup, state: MatchState) =>
 
 export function bugContent({ setup, state, clockMs }: Match): BugContent {
   const sport = sportOf(setup)
+  const limit = sport.fouls?.teamLimit ?? 0
   const { open, period: id } = state.clock
   const period = sport.periods.find((p) => p.id === id)
   const played = playedMs(sport, state, id, clockMs)
@@ -123,7 +128,13 @@ export function bugContent({ setup, state, clockMs }: Match): BugContent {
       shortName: setup.teams[t].shortName,
       colour: setup.teams[t].colour,
       score: sideScore(sport, state, t),
-      note: missing > 0 ? `${sport.playersPerSide - missing} players${timer}` : '',
+      note: state.fouls
+        ? open && state.fouls[t].team > 0
+          ? `Fouls ${state.fouls[t].team}${state.fouls[t].team >= limit ? `, bonus to ${setup.teams[opponent(t)].shortName}` : ''}`
+          : ''
+        : missing > 0
+          ? `${sport.playersPerSide - missing} players${timer}`
+          : '',
     }
   }
   const end = period ? period.startMs + period.lengthMs : 0
@@ -146,22 +157,24 @@ export function captionContent({ setup, state }: Match, cue: CaptionCue): Captio
   const { event, secondCard } = entry
   const sport = sportOf(setup)
   const team = setup.teams[event.team]
-  const name = (n: number) => team.squad.find((p) => p.number === n)?.name ?? `Number ${n}`
+  const name = (n: number) => team.squad.find((p) => p.number === n)?.name ?? `Number ${shirt(n)}`
   if (event.type === 'sub')
     return {
       kind: 'sub',
       colour: team.colour,
       team: team.name,
-      on: `${event.on} ${name(event.on)}`,
-      off: `${event.off} ${name(event.off)}`,
+      on: `${shirt(event.on)} ${name(event.on)}`,
+      off: `${shirt(event.off)} ${name(event.off)}`,
     }
   const known = event.player !== undefined
   const what =
     event.type === 'score'
       ? sport.scores[event.kind]!.label
-      : secondCard
-        ? `${sentence(secondCardName(sport).replace(' card', ''))}, sent off`
-        : sport.cards[event.kind]!.label
+      : event.type === 'foul'
+        ? `${sport.fouls!.kinds[event.kind].label}${entry.fouledOut ? ', out of the game' : ''}`
+        : secondCard
+          ? `${sentence(secondCardName(sport).replace(' card', ''))}, sent off`
+          : sport.cards[event.kind]!.label
   const minute = formatMinute(sport, event.period, event.clockMs)
   const listed = team.squad.some((p) => p.number === event.player)
   return {
@@ -173,9 +186,11 @@ export function captionContent({ setup, state }: Match, cue: CaptionCue): Captio
     detail: known ? `${what}, ${team.name} ${minute}` : `${what} ${minute}`,
     ...(event.type === 'card'
       ? { card: secondCard ? ('red' as const) : colourOf(sport, event.kind) }
-      : {
-          result: standing(setup, entry),
-        }),
+      : event.type === 'foul'
+        ? entry.fouls
+          ? { result: `${entry.fouls} ${entry.fouls === 1 ? 'foul' : 'fouls'}` }
+          : {}
+        : { result: standing(setup, entry) }),
   }
 }
 
@@ -244,7 +259,9 @@ export function fullContent(match: Match, cue: FullCue): FullContent {
           // Nothing recorded for either side usually means it wasn't being logged.
           ...[...state.stats, ...cardRows(sport, state)]
             .filter((s) => s.values.home + s.values.away > 0)
-            .map((s) => row(s.label, s.values.home, s.values.away)),
+            .map((s) =>
+              row(s.label, s.values.home, s.values.away, 'unit' in s ? s.unit : undefined),
+            ),
         ],
       }
     }
@@ -269,12 +286,13 @@ const MOST_WITH_POINTS = 14
 
 function timelineRows({ setup, state }: Match): TimelineRow[] {
   const sport = sportOf(setup)
+  if (sport.highScoring) return gameFlow(setup, state)
   const rows: TimelineRow[] = []
   /** Points scored in a row by one side, shown together. */
   const runs = new Map<TimelineRow, number>()
   for (const entry of state.timeline) {
     const { event, secondCard } = entry
-    if (event.type === 'sub') continue
+    if (event.type === 'sub' || event.type === 'foul') continue
     const result = resultText(sport, entry)
     const minute = formatMinute(sport, event.period, event.clockMs)
     const kind = event.type === 'score' ? sport.scores[event.kind]! : undefined
@@ -297,7 +315,7 @@ function timelineRows({ setup, state }: Match): TimelineRow[] {
     const who =
       event.player === undefined
         ? ''
-        : (squad.find((p) => p.number === event.player)?.name ?? `Number ${event.player}`)
+        : (squad.find((p) => p.number === event.player)?.name ?? `Number ${shirt(event.player)}`)
     const card =
       event.type === 'card' ? (secondCard ? 'red' : colourOf(sport, event.kind)) : undefined
     const row: TimelineRow = {
@@ -312,6 +330,42 @@ function timelineRows({ setup, state }: Match): TimelineRow[] {
   }
   const main = rows.length > MOST_WITH_POINTS ? rows.filter((r) => !runs.has(r)) : rows
   return main.length > MOST_ROWS ? main.filter((r) => r.score) : main
+}
+
+/** A game with dozens of scores, as its long runs, players out on fouls, and each period's score. */
+function gameFlow(setup: MatchSetup, state: MatchState): TimelineRow[] {
+  const sport = sportOf(setup)
+  const order = (period: string | null) => sport.periods.findIndex((p) => p.id === period)
+  const rows: { period: number; at: number; row: TimelineRow }[] = []
+  for (const { team, points, last } of scoringRuns(setup, state)) {
+    const { id, period, clockMs } = last.event
+    const minute = formatMinute(sport, period, clockMs)
+    const row = { id, team, minute, text: `${points} in a row`, score: resultText(sport, last) }
+    rows.push({ period: order(period), at: clockMs, row })
+  }
+  for (const { event: e, fouledOut } of state.timeline)
+    if (fouledOut && e.type === 'foul') {
+      const { squad } = setup.teams[e.team]
+      const who = squad.find((p) => p.number === e.player)?.name ?? `Number ${shirt(e.player!)}`
+      const minute = formatMinute(sport, e.period, e.clockMs)
+      const row = { id: e.id, team: e.team, minute, text: `${who} out on fouls` }
+      rows.push({ period: order(e.period), at: e.clockMs, row })
+    }
+  for (const { period: p, score } of periodScores(setup, state)) {
+    const going = state.clock.open && state.clock.period === p.id
+    if (going) continue
+    const team = score.away > score.home ? 'away' : 'home'
+    const row = {
+      id: p.id,
+      team: team as Team,
+      minute: p.short,
+      text: score.home === score.away ? 'Shared' : `Won by ${setup.teams[team].name}`,
+      score: `${score.home}–${score.away}`,
+    }
+    rows.push({ period: order(p.id), at: Infinity, row })
+  }
+  // A period's score follows everything in it.
+  return rows.sort((a, b) => a.period - b.period || a.at - b.at).map((r) => r.row)
 }
 
 /** Black or white, whichever reads better on a team's colour. */

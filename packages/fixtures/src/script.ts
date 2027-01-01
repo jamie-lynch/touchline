@@ -1,6 +1,7 @@
 import {
   sportOf,
   type CardKind,
+  type FoulKind,
   type EventBody,
   type MatchEvent,
   type MatchSetup,
@@ -101,6 +102,12 @@ export const score = (team: Team, kind: string, player?: number): EventBody => (
 })
 export const card = (team: Team, kind: CardKind, player?: number): EventBody => ({
   type: 'card',
+  team,
+  kind,
+  ...(player === undefined ? {} : { player }),
+})
+export const foul = (team: Team, kind: FoulKind, player?: number): EventBody => ({
+  type: 'foul',
   team,
   kind,
   ...(player === undefined ? {} : { player }),

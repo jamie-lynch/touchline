@@ -54,7 +54,9 @@ function Panel({ client, match }: { client: MatchClient; match: Snapshot }) {
   useEffect(() => {
     const fresh = state.timeline.filter((t) => !seen.current.has(t.event.id))
     for (const t of fresh) seen.current.add(t.event.id)
-    const latest = fresh.toSorted((a, b) => a.event.seq - b.event.seq).at(-1)
+    // An ordinary foul isn't worth a caption unless it is asked for.
+    const worth = fresh.filter((t) => t.event.type !== 'foul' || t.fouledOut)
+    const latest = worth.toSorted((a, b) => a.event.seq - b.event.seq).at(-1)
     if (latest)
       setPreview((p) =>
         p && !p.auto ? p : { auto: true, cue: { type: 'event', eventId: latest.event.id } },
@@ -215,7 +217,11 @@ function Panel({ client, match }: { client: MatchClient; match: Snapshot }) {
             </li>
           ))}
         </ol>
-        {events.length === 0 && <p>Scores, cards and substitutions appear here as they happen.</p>}
+        {events.length === 0 && (
+          <p>
+            Scores, {sport.fouls ? 'fouls' : 'cards'} and substitutions appear here as they happen.
+          </p>
+        )}
       </section>
       <section>
         <h2>Full screen</h2>

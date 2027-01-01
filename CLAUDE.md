@@ -9,6 +9,7 @@ Plan: `docs/plan.html`. Progress: `README.md`.
 - Sport differences belong in `packages/core/src/sports.ts`, not in `if (sport === ...)` checks. A new sport also needs a scripted match in `packages/fixtures`, with its results worked out by hand in `matches.test.ts`.
 - Write scores with `resultText`, `sideScore` or `headlineScore`, and clocks with `showClock`. Gaelic scores are goals and points (1-12), and the hockey clock counts down. The log always counts up.
 - `clockMs` is the displayed clock, so each period starts from its usual reading (40:00 or 45:00 after half-time) however long the last one ran. Use `playedMs` for durations that can cross a break.
+- Write shirt numbers with `shirt` and read them with `parseShirt`. Basketball has both 0 and 00, and 0 is falsy, so compare with `undefined`.
 - Warnings never block the operator. Only `eventErrors` can reject an event.
 - TypeScript runs directly in Node, so no enums or parameter properties, and imports include `.ts`.
 - `./scripts/up.sh` builds and starts it in Docker, including in a cloud session. Then `npm run e2e` checks every sport through the real screens. Run it after changing `apps/`.

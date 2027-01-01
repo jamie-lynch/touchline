@@ -3,7 +3,7 @@ import { applyCorrections } from './corrections.ts'
 import { describeEvent } from './describe.ts'
 import type { FactEvent, MatchEvent, PerTeam } from './events.ts'
 import { showClock, formatMinute } from './format.ts'
-import { sportOf, type MatchSetup } from './match.ts'
+import { shirt, sportOf, type MatchSetup } from './match.ts'
 import type { Sport } from './sports.ts'
 import { deriveMatch } from './state.ts'
 
@@ -139,8 +139,8 @@ export function realTimeAt(
   return time === undefined ? undefined : new Date(time)
 }
 
-const clipTypes = ['score', 'card', 'sub', 'shootout', 'highlight'] as const
-/** Kinds of entry that can have a clip. Substitutions start switched off. */
+const clipTypes = ['score', 'card', 'foul', 'sub', 'shootout', 'highlight'] as const
+/** Kinds of entry that can have a clip. Substitutions and fouls start switched off. */
 export const canClip = (e: FactEvent): boolean => (clipTypes as readonly string[]).includes(e.type)
 
 export interface LogRow {
@@ -158,6 +158,9 @@ export interface LogRow {
 /** Every entry that stands, in the order it happened, with its place in the video. */
 export function videoLog(setup: MatchSetup, events: readonly MatchEvent[], video: Video): LogRow[] {
   const { facts } = applyCorrections(sportOf(setup), events)
+  const { scores: kinds } = sportOf(setup)
+  const usual = (e: FactEvent) =>
+    e.type === 'score' ? !kinds[e.kind]?.noClip : e.type !== 'sub' && e.type !== 'foul'
   const runs = clockRuns(facts)
   const logged = new Map(events.map((e) => [e.id, e]))
   const current = new Map(facts.map((e) => [e.id, e]))
@@ -190,7 +193,7 @@ export function videoLog(setup: MatchSetup, events: readonly MatchEvent[], video
   }
   const main = timed
     .filter(({ event }) => canClip(event) && event.type !== 'highlight')
-    .map((t) => ({ ...t, clip: choose(t.event, t.event.type !== 'sub') }))
+    .map((t) => ({ ...t, clip: choose(t.event, usual(t.event)) }))
   const flags = timed.flatMap(({ event, time }) =>
     event.type === 'highlight' ? [{ id: event.id, time, note: event.note }] : [],
   )
@@ -275,12 +278,12 @@ function cells(setup: MatchSetup, sport: Sport, { event: e, ...row }: LogRow): C
             ? `Shoot-out, ${e.scored ? 'scored' : 'missed'}`
             : // Without a player, the description is only the action.
               describeEvent(setup, { ...e, player: undefined } as FactEvent),
-    Number: number ?? '',
+    Number: number === undefined ? '' : shirt(number),
     Player: number === undefined ? '' : named(number),
     'Home score': row.score?.home ?? '',
     'Away score': row.score?.away ?? '',
     Highlight: row.highlight === null ? '' : 'Yes',
-    Note: [e.type === 'sub' && `On for ${e.off} ${named(e.off)}`.trim(), row.highlight]
+    Note: [e.type === 'sub' && `On for ${shirt(e.off)} ${named(e.off)}`.trim(), row.highlight]
       .filter(Boolean)
       .join('. '),
   }

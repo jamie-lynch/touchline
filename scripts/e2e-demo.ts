@@ -122,10 +122,10 @@ try {
 
   const count = () => home.locator('.matches li').count()
   await home.locator('.matches li').first().waitFor()
-  check('the played match is listed', (await count()) === 7, await count())
+  check('the played match is listed', (await count()) === 8, await count())
   await home.getByRole('button', { name: 'Reset demo' }).click()
   await home.getByRole('button', { name: 'Yes, delete my matches' }).click()
-  await home.waitForFunction('document.querySelectorAll(".matches li").length === 6')
+  await home.waitForFunction('document.querySelectorAll(".matches li").length === 7')
   check('reset puts the starter matches back', true)
 
   const phone = await browser.newContext({ viewport: { width: 390, height: 800 } })

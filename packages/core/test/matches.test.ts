@@ -7,7 +7,9 @@ import {
   matchEventSchema,
   playedMs,
   playerCount,
+  periodScores,
   possessionShare,
+  scoringRuns,
   resultText,
   scorers,
   sports,
@@ -268,5 +270,92 @@ describe('hurling match', () => {
 
   it('times possession', () => {
     expect(m.state.possession.bankedMs).toEqual({ home: 3_750_000, away: 1_930_000 })
+  })
+})
+
+describe('basketball match', () => {
+  const { setup, events } = fixtures.basketball
+  const state = deriveMatch(setup, events)
+  const stat = (id: string) => state.stats.find((s) => s.id === id)?.values
+
+  it('finishes 70-67 after overtime', () => {
+    expect(state.score).toEqual({ home: 70, away: 67 })
+    expect(state.winner).toBe('home')
+    expect(periodScores(setup, state).map((p) => [p.score.home, p.score.away])).toEqual([
+      [18, 14],
+      [11, 20],
+      [17, 13],
+      [15, 14],
+      [9, 6],
+    ])
+  })
+
+  it('adds up each player’s points, after a correction', () => {
+    expect(scorers(setup, state, 'home')).toEqual([
+      {
+        label: 'Points',
+        names: 'Carrow 26, Garrick 15, Ellery 12, Fenn 8, Dunmore 5, Hythe 2, Ister 2',
+      },
+    ])
+    expect(scorers(setup, state, 'away')[0]!.names).toBe(
+      'Nevin 18, Quill 12, Pryce 12, Marlow 11, Orrin 6, Rowan 6, Sable 2',
+    )
+  })
+
+  it('works out shooting from scores and misses', () => {
+    // 28 of 43 and 26 of 38 from the field, 8 of 14 and 10 of 15 threes, 6 of 8 and 5 of 8 free throws.
+    expect(stat('fieldGoals')).toEqual({ home: 65, away: 68 })
+    expect(stat('threePointShare')).toEqual({ home: 57, away: 67 })
+    expect(stat('freeThrowShare')).toEqual({ home: 75, away: 63 })
+    expect(stat('rebounds')).toEqual({ home: 14, away: 12 })
+  })
+
+  it('counts fouls for players and teams, carrying the fourth quarter into overtime', () => {
+    expect(state.fouls!.home).toEqual({
+      team: 4,
+      players: { 4: 3, 7: 3, 11: 2, 23: 2 },
+      out: [],
+    })
+    expect(state.fouls!.away).toEqual({
+      team: 6,
+      players: { 1: 1, 5: 1, 8: 1, 13: 2, 33: 5 },
+      out: [33],
+    })
+    // The bench foul is in the match total but is nobody's, and not a team foul.
+    expect(stat('fouls')).toEqual({ home: 10, away: 11 })
+  })
+
+  it('counts a half-time foul in the third quarter', () => {
+    const upTo = (clockMs: number) =>
+      deriveMatch(
+        setup,
+        events.filter((e) => e.clockMs <= clockMs && e.period !== 'q4' && e.period !== 'ot1'),
+      ).fouls!.home.team
+    // Dunmore's at half-time, then Ellery's at 22:50 and 26:00.
+    expect([upTo(20 * MIN), upTo(23 * MIN), upTo(27 * MIN)]).toEqual([1, 2, 3])
+  })
+
+  it('finds the long scoring runs', () => {
+    expect(
+      scoringRuns(setup, state).map((r) => [
+        r.team,
+        r.points,
+        r.last.score.home,
+        r.last.score.away,
+      ]),
+    ).toEqual([
+      ['away', 10, 22, 26],
+      ['home', 8, 56, 54],
+    ])
+  })
+
+  it('writes a report the fact check agrees with', () => {
+    const report = writeReport(setup, events)
+    expect(report).toContain(
+      'Harbour beat Northgate 70–67 after overtime, having trailed 34–29 at half-time.',
+    )
+    expect(report).toContain('Quill was out of the game on fouls for Northgate in the 37th minute.')
+    expect(checkReport(setup, events, report)).toEqual([])
+    expect(checkReport(setup, events, 'Harbour led 51–50.')).toHaveLength(1)
   })
 })
