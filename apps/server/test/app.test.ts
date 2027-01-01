@@ -1,7 +1,14 @@
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { deriveMatch, newVideo, type LiveMessage, type MatchEvent } from '@touchline/core'
+import {
+  deriveMatch,
+  deriveTennis,
+  newVideo,
+  setsText,
+  type LiveMessage,
+  type MatchEvent,
+} from '@touchline/core'
 import { fixtures } from '@touchline/fixtures'
 import { afterEach, expect, it } from 'vitest'
 import { buildApp } from '../src/app.ts'
@@ -36,6 +43,19 @@ it('stores a whole match and gives back the same result', async () => {
   expect((await app.inject('/api/matches')).json()).toMatchObject([
     { entries: fixtures.rugby.events.length, setup: { id } },
   ])
+})
+
+it('stores a tennis match, and refuses entries from other sports in it', async () => {
+  const app = await start()
+  const id = await create(app, 'tennis')
+  const { events } = fixtures.tennis
+  for (const e of events) expect((await send(app, id, e)).statusCode).toBe(201)
+  const stored = (await app.inject(`/api/matches/${id}`)).json()
+  expect(setsText(deriveTennis(stored.setup, stored.events))).toBe('6–4, 6–7(5), 6–4')
+  const kickOff = await send(app, id, { ...fixtures.rugby.events[0]!, id: 'kick-off' })
+  expect(kickOff.statusCode).toBe(400)
+  const rugby = await create(app)
+  expect((await send(app, rugby, events[1]!)).statusCode).toBe(400)
 })
 
 it('counts a resent event once', async () => {

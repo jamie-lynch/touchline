@@ -4,11 +4,11 @@ import {
   offAir,
   type ExportJob,
   type ExportRequest,
-  type MatchEvent,
-  type MatchSetup,
+  type ContestEvent,
+  type Contest,
   type OnAir,
   type SavedReport,
-  type UnsavedEvent,
+  type Unsaved,
   type Video,
 } from '@touchline/core'
 import type { MatchStore, MatchSummary } from '@touchline/service'
@@ -88,31 +88,31 @@ export class Store implements MatchStore {
       }))
   }
 
-  setup(id: string): MatchSetup | undefined {
+  setup(id: string): Contest | undefined {
     const row = this.#db.prepare('SELECT setup FROM matches WHERE id = ?').get(id)
     return row && JSON.parse(row.setup as string)
   }
 
-  create(setup: MatchSetup) {
+  create(setup: Contest) {
     this.#db
       .prepare('INSERT INTO matches (id, setup, created_at) VALUES (?, ?, ?)')
       .run(setup.id, JSON.stringify(setup), new Date().toISOString())
   }
 
-  update(setup: MatchSetup) {
+  update(setup: Contest) {
     this.#db
       .prepare('UPDATE matches SET setup = ? WHERE id = ?')
       .run(JSON.stringify(setup), setup.id)
   }
 
-  events(matchId: string): MatchEvent[] {
+  events(matchId: string): ContestEvent[] {
     return this.#db
       .prepare('SELECT body FROM events WHERE match_id = ? ORDER BY seq')
       .all(matchId)
       .map((r) => JSON.parse(r.body as string))
   }
 
-  append(event: UnsavedEvent): { event: MatchEvent; added: boolean } {
+  append(event: Unsaved<ContestEvent>): { event: ContestEvent; added: boolean } {
     // One process with a synchronous driver, so nothing can slip in between these statements.
     const earlier = this.#db
       .prepare('SELECT body FROM events WHERE match_id = ? AND id = ?')
@@ -121,7 +121,7 @@ export class Store implements MatchStore {
     const { next } = this.#db
       .prepare('SELECT coalesce(max(seq), 0) + 1 AS next FROM events WHERE match_id = ?')
       .get(event.matchId) as { next: number }
-    const stored = { ...event, seq: next } as MatchEvent
+    const stored = { ...event, seq: next } as ContestEvent
     this.#db
       .prepare('INSERT INTO events (match_id, seq, id, body) VALUES (?, ?, ?, ?)')
       .run(event.matchId, next, event.id, JSON.stringify(stored))

@@ -4,7 +4,7 @@
  */
 import { mkdirSync, readFileSync } from 'node:fs'
 import { createRequire } from 'node:module'
-import { fixtures } from '@touchline/fixtures'
+import { timedFixtures } from '@touchline/fixtures'
 
 const base = process.argv[2] ?? 'http://localhost:8080'
 const out = 'screenshots'
@@ -28,9 +28,9 @@ const post = async (path: string, body: unknown) => {
 
 type Page = any
 async function open(sport: 'rugby' | 'football', width: number) {
-  const { id: _, ...match } = fixtures[sport].setup
+  const { id: _, ...match } = timedFixtures[sport].setup
   const { id } = await post('/matches', match)
-  for (const e of fixtures[sport].events) await post(`/matches/${id}/events`, e)
+  for (const e of timedFixtures[sport].events) await post(`/matches/${id}/events`, e)
   const context = await browser.newContext({
     viewport: { width, height: 900 },
     deviceScaleFactor: 2,

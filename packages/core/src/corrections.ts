@@ -1,4 +1,4 @@
-import { matchEventSchema, type FactEvent, type MatchEvent } from './events.ts'
+import { matchEventSchema, type AmendChanges, type FactEvent, type MatchEvent } from './events.ts'
 import { showClock } from './format.ts'
 import type { Sport } from './sports.ts'
 
@@ -35,7 +35,16 @@ export function eventErrors(sport: Sport, event: MatchEvent): string[] {
   return errors
 }
 
-export function inOrder(events: readonly MatchEvent[]): MatchEvent[] {
+/** The fields that corrections rely on, which entries of every kind have. */
+interface Logged {
+  id: string
+  seq: number
+  type: string
+}
+type Correction = Logged & { target: string; changes?: object }
+const isCorrection = (e: Logged): e is Correction => e.type === 'void' || e.type === 'amend'
+
+export function inOrder<E extends Logged>(events: readonly E[]): E[] {
   const seen = new Set<string>()
   return events
     .toSorted((a, b) => a.seq - b.seq)
@@ -44,23 +53,27 @@ export function inOrder(events: readonly MatchEvent[]): MatchEvent[] {
 
 /**
  * Applies voids and amendments, returning the events that still stand in order of arrival.
+ * `amended` makes a changed entry, or says why it can't be one.
  *
  * Works from newest to oldest. A correction can only affect something earlier, so by the time
  * an event is reached, everything that could cancel it has been settled. That is what makes
  * undoing an undo work.
  */
-export function applyCorrections(sport: Sport, events: readonly MatchEvent[]) {
+export function settle<E extends Logged, F extends E>(
+  events: readonly E[],
+  amended: (fact: F, changes: object) => { event: F } | { errors: string[] },
+) {
   const ordered = inOrder(events)
   const position = new Map(ordered.map((e, i) => [e.id, i]))
   const issues: Issue[] = []
   const voided = new Set<string>()
-  const amends = new Map<string, Extract<MatchEvent, { type: 'amend' }>[]>()
-  const facts: FactEvent[] = []
+  const amends = new Map<string, Correction[]>()
+  const facts: F[] = []
 
   for (let i = ordered.length - 1; i >= 0; i--) {
-    const e = ordered[i]!
+    const e: Logged = ordered[i]!
     if (voided.has(e.id)) continue
-    if (e.type === 'void' || e.type === 'amend') {
+    if (isCorrection(e)) {
       const at = position.get(e.target)
       if (at === undefined || at >= i) {
         issues.push({ eventId: e.id, code: 'bad-target', message: 'Corrects an unknown entry' })
@@ -71,32 +84,37 @@ export function applyCorrections(sport: Sport, events: readonly MatchEvent[]) {
       }
       continue
     }
-    let current: FactEvent = e
+    let current = e as F
     for (const amend of amends.get(e.id) ?? []) {
-      const { player, ...rest } = amend.changes
-      const merged: Record<string, unknown> = { ...current, ...rest }
-      if (player === null) delete merged.player
-      else if (player !== undefined) merged.player = player
-      const parsed = matchEventSchema.safeParse(merged)
-      const errors = parsed.success ? eventErrors(sport, parsed.data) : ['Fields do not fit']
-      if (parsed.success && errors.length === 0) current = parsed.data as FactEvent
-      else issues.push({ eventId: amend.id, code: 'bad-amend', message: errors.join('. ') })
+      const result = amended(current, amend.changes!)
+      if ('event' in result) current = result.event
+      else issues.push({ eventId: amend.id, code: 'bad-amend', message: result.errors.join('. ') })
     }
     amends.delete(e.id)
     facts.push(current)
   }
   for (const list of amends.values())
-    for (const amend of list) {
-      const target = ordered[position.get(amend.target)!]!
-      if (target.type === 'amend' || target.type === 'void')
+    for (const amend of list)
+      if (isCorrection(ordered[position.get(amend.target)!]!))
         issues.push({
           eventId: amend.id,
           code: 'bad-amend',
           message: 'A correction cannot be amended, only voided',
         })
-    }
   return { facts: facts.reverse(), voided, issues }
 }
+
+/** Corrections for a timed match. */
+export const applyCorrections = (sport: Sport, events: readonly MatchEvent[]) =>
+  settle<MatchEvent, FactEvent>(events, (fact, changes) => {
+    const { player, ...rest } = changes as AmendChanges
+    const merged: Record<string, unknown> = { ...fact, ...rest }
+    if (player === null) delete merged.player
+    else if (player !== undefined) merged.player = player
+    const parsed = matchEventSchema.safeParse(merged)
+    const errors = parsed.success ? eventErrors(sport, parsed.data) : ['Fields do not fit']
+    return errors.length ? { errors } : { event: parsed.data as FactEvent }
+  })
 
 /**
  * The entry Ctrl+Z should void: the newest one still standing. Amendments are skipped, because
@@ -107,11 +125,11 @@ export function undoTarget(sport: Sport, events: readonly MatchEvent[]): FactEve
 }
 
 /** The void to cancel in order to bring back an entry, if it is voided. */
-export function voidOf(
-  sport: Sport,
-  events: readonly MatchEvent[],
+export const voidOf = <E extends Logged>(
+  events: readonly E[],
+  voided: ReadonlySet<string>,
   id: string,
-): MatchEvent | undefined {
-  const { voided } = applyCorrections(sport, events)
-  return inOrder(events).findLast((e) => e.type === 'void' && e.target === id && !voided.has(e.id))
-}
+): E | undefined =>
+  inOrder(events).findLast(
+    (e) => e.type === 'void' && (e as Logged as Correction).target === id && !voided.has(e.id),
+  )

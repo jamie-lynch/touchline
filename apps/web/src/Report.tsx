@@ -3,7 +3,7 @@ import {
   fileName,
   writeReport,
   type Doubt,
-  type MatchEvent,
+  type ContestEvent,
   type SavedReport,
 } from '@touchline/core'
 import { useEffect, useMemo, useRef, useState } from 'react'
@@ -258,4 +258,4 @@ export function Report({ match }: { match: Snapshot }) {
   )
 }
 
-const lastSeq = (events: readonly MatchEvent[]) => events.at(-1)?.seq ?? 0
+const lastSeq = (events: readonly ContestEvent[]) => events.at(-1)?.seq ?? 0

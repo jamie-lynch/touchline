@@ -1,4 +1,4 @@
-import type { AirChange, MatchSetup } from '@touchline/core'
+import type { AirChange, Contest } from '@touchline/core'
 import { asLive, fixtures } from '@touchline/fixtures'
 import { api } from '../router.ts'
 import type { SportId } from './server.ts'
@@ -22,7 +22,7 @@ const change = (next: Playing | undefined) => {
 export async function play(sport: SportId): Promise<string> {
   const { setup, events } = fixtures[sport]
   const { id: _, ...match } = setup
-  const { id: matchId } = await api<MatchSetup>('/matches', 'POST', match)
+  const { id: matchId } = await api<Contest>('/matches', 'POST', match)
   await api(`/matches/${matchId}/air`, 'POST', { slot: 'bug', on: true } satisfies AirChange)
   const mine: Playing = { matchId, sport }
   change(mine)

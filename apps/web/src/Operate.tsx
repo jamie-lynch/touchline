@@ -19,8 +19,10 @@ import {
   type FactEvent,
   type Team,
 } from '@touchline/core'
-import { useEffect, useMemo, useRef, useState } from 'react'
-import type { MatchClient, Snapshot } from './client.ts'
+import { Loading } from './Loading.tsx'
+import { useEffect, useRef, useState } from 'react'
+import type { MatchClient, SnapshotOf } from './client.ts'
+import { EntryLog } from './EntryLog.tsx'
 import { EditEntry } from './EditEntry.tsx'
 import {
   idle,
@@ -35,24 +37,20 @@ import {
 } from './entry.ts'
 import { keepKeysFree, typing } from './keys.ts'
 import { go, href } from './router.ts'
+import { TennisDesk } from './TennisDesk.tsx'
 import { newId, useMatch, useNow } from './useMatch.ts'
 
 export function Operate({ id }: { id: string }) {
   const { client, match } = useMatch(id)
-  if (!match)
-    return (
-      <main className="page">
-        <h1>Loading match</h1>
-        <p>
-          If this takes more than a moment, check that the server is running and the link is right.
-        </p>
-        <button onClick={() => go('/')}>All matches</button>
-      </main>
-    )
-  return <Desk client={client} match={match} />
+  if (!match) return <Loading />
+  return match.shape === 'tennis' ? (
+    <TennisDesk client={client} match={match} />
+  ) : (
+    <Desk client={client} match={match} />
+  )
 }
 
-function Desk({ client, match }: { client: MatchClient; match: Snapshot }) {
+function Desk({ client, match }: { client: MatchClient; match: SnapshotOf<'timed'> }) {
   const { setup, state, events } = match
   const sport = sportOf(setup)
   const [entry, setEntry] = useState<Entry>(idle)
@@ -63,7 +61,7 @@ function Desk({ client, match }: { client: MatchClient; match: Snapshot }) {
   // Keys can arrive faster than React draws, so the current entry lives in a ref as well.
   const live = useRef(entry)
   const context = (): Context => {
-    const now = client.snapshot()!
+    const now = client.snapshot() as SnapshotOf<'timed'>
     return { setup: now.setup, state: now.state, events: now.events, newId }
   }
   const apply = (r: Result) => {
@@ -94,7 +92,7 @@ function Desk({ client, match }: { client: MatchClient; match: Snapshot }) {
     client.log(log)
     lastUndo.current = undefined
     say(
-      applyCorrections(sport, client.snapshot()!.events).facts.find((f) => f.id === id),
+      applyCorrections(sport, context().events).facts.find((f) => f.id === id),
       'Restored',
     )
   }
@@ -248,7 +246,7 @@ function Desk({ client, match }: { client: MatchClient; match: Snapshot }) {
         entry={entry}
         onPick={(t, n) => apply(pick(live.current, t, n, context()))}
       />
-      <Log match={match} onOpen={setEditing} />
+      <EntryLog match={match} minor={minor} what="stats and clock" onOpen={setEditing} />
       {editing && (
         <EditEntry
           match={match}
@@ -267,7 +265,7 @@ function Scoreboard({
   client,
   children,
 }: {
-  match: Snapshot
+  match: SnapshotOf<'timed'>
   client: MatchClient
   children: React.ReactNode
 }) {
@@ -393,7 +391,15 @@ function Scoreboard({
   )
 }
 
-function EntryLine({ entry, match, message }: { entry: Entry; match: Snapshot; message: string }) {
+function EntryLine({
+  entry,
+  match,
+  message,
+}: {
+  entry: Entry
+  match: SnapshotOf<'timed'>
+  message: string
+}) {
   const { setup } = match
   const team = 'team' in entry ? setup.teams[entry.team] : undefined
   const digits = 'digits' in entry ? entry.digits : ''
@@ -431,7 +437,7 @@ function Lineup({
 }: {
   client: MatchClient
   team: Team
-  match: Snapshot
+  match: SnapshotOf<'timed'>
   entry: Entry
   onPick: (team: Team, player: number) => void
 }) {
@@ -479,63 +485,5 @@ function Lineup({
   )
 }
 
-const counted = (n: number) => `${n} ${n === 1 ? 'foul' : 'fouls'}`
-
 const minor = new Set(['tally', 'possession', 'clock'])
-
-function Log({ match, onOpen }: { match: Snapshot; onOpen: (id: string) => void }) {
-  const { setup, events, state } = match
-  const sport = sportOf(setup)
-  const [all, setAll] = useState(false)
-  const rows = useMemo(() => {
-    const { facts } = applyCorrections(sport, events)
-    const current = new Map(facts.map((f) => [f.id, f]))
-    return events
-      .filter((e): e is FactEvent => e.type !== 'amend' && e.type !== 'void')
-      .map((e) => ({
-        fact: current.get(e.id) ?? e,
-        voided: !current.has(e.id),
-      }))
-      .reverse()
-  }, [events, sport])
-  return (
-    <section className="log" aria-label="Match log">
-      <header>
-        <h2>Log</h2>
-        <label className="choice">
-          <input type="checkbox" checked={all} onChange={(e) => setAll(e.target.checked)} />
-          Show stats and clock
-        </label>
-      </header>
-      {match.refused.map((r, i) => (
-        <p key={i} role="alert">
-          Not saved: {r}
-        </p>
-      ))}
-      <ol>
-        {rows
-          .filter((r) => all || !minor.has(r.fact.type))
-          .map(({ fact, voided }) => (
-            <li key={fact.id} className={voided ? 'void' : ''}>
-              <button onClick={() => onOpen(fact.id)}>
-                <span>{fact.period ? formatMinute(sport, fact.period, fact.clockMs) : ''}</span>
-                <i
-                  style={{
-                    background:
-                      'team' in fact && fact.team ? setup.teams[fact.team].colour : 'transparent',
-                  }}
-                />
-                <span>{describeEvent(setup, fact)}</span>
-                {state.warnings
-                  .filter((w) => w.eventId === fact.id)
-                  .map((w) => (
-                    <em key={w.code}>{w.message}</em>
-                  ))}
-              </button>
-            </li>
-          ))}
-      </ol>
-      {rows.length === 0 && <p>Entries appear here. Select one to edit or void it.</p>}
-    </section>
-  )
-}
+const counted = (n: number) => `${n} ${n === 1 ? 'foul' : 'fouls'}`

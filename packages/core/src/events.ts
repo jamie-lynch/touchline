@@ -36,6 +36,8 @@ export const amendChanges = z
   })
   .partial()
 
+export type AmendChanges = z.infer<typeof amendChanges>
+
 export const matchEventSchema = z.discriminatedUnion('type', [
   z.strictObject({ ...envelope, type: z.literal('period'), action: z.enum(['start', 'end']) }),
   z.strictObject({ ...envelope, type: z.literal('clock'), action: z.enum(['start', 'stop']) }),
@@ -95,9 +97,12 @@ export type PerTeam<T> = Record<Team, T>
 
 type DistributiveOmit<T, K extends PropertyKey> = T extends unknown ? Omit<T, K> : never
 type Stamp = 'id' | 'matchId' | 'seq' | 'at' | 'period' | 'clockMs'
+/** An entry without what every entry has, for contests with no match clock. */
+export type BodyOf<E> = DistributiveOmit<E, 'id' | 'matchId' | 'seq' | 'at'>
 /** What happened, before it is stamped with when. */
 export type EventBody = DistributiveOmit<MatchEvent, Stamp>
 /** An event on its way to the server, which assigns seq. */
-export type UnsavedEvent = DistributiveOmit<MatchEvent, 'seq'>
+export type Unsaved<E> = DistributiveOmit<E, 'seq'>
+export type UnsavedEvent = Unsaved<MatchEvent>
 
 export const opponent = (t: Team): Team => (t === 'home' ? 'away' : 'home')

@@ -1,4 +1,4 @@
-import { readClock, type Cue, type OnAir, type Team } from '@touchline/core'
+import { readClock, type Cue, type Derived, type Team } from '@touchline/core'
 import {
   advance,
   bugContent,
@@ -18,10 +18,10 @@ import {
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import type { MatchClient, Snapshot } from './client.ts'
 
-const matchAt = (client: MatchClient, { setup, state }: Snapshot): Match => ({
-  setup,
-  state,
-  clockMs: readClock(state.clock, client.now()),
+/** The match as the graphics see it, with the clock read once. */
+export const matchAt = (d: Derived, now: Date): Match => ({
+  ...d,
+  clockMs: d.shape === 'timed' ? readClock(d.state.clock, now) : 0,
 })
 
 const keyed = <T,>(cue: Cue | undefined, content: T | null) =>
@@ -38,8 +38,9 @@ export function LiveStage({ client, match }: { client: MatchClient; match: Snaps
   const scores = useRef<Record<Team, { value: number; at: number }>>(undefined)
 
   const now = performance.now()
-  const { air, state } = match
-  const m = matchAt(client, match)
+  const { air } = match
+  const points = match.shape === 'timed' ? match.state.score : { home: 0, away: 0 }
+  const m = matchAt(match, client.now())
   const target = {
     // The bug steps aside for a full-screen graphic, and comes back afterwards.
     bug: air.bug && !air.full ? { key: 'bug', content: bugContent(m) } : null,
@@ -58,9 +59,7 @@ export function LiveStage({ client, match }: { client: MatchClient; match: Snaps
 
   const before = scores.current
   const track = (t: Team) =>
-    before?.[t].value === state.score[t]
-      ? before[t]
-      : { value: state.score[t], at: before ? now : -Infinity }
+    before?.[t].value === points[t] ? before[t] : { value: points[t], at: before ? now : -Infinity }
   scores.current = { home: track('home'), away: track('away') }
 
   const busy = moving(bug, now) || moving(caption, now) || moving(full, now)
@@ -102,7 +101,11 @@ export function StillStage({
   match: Snapshot
   cue: Cue | undefined
 }) {
-  return cue ? <CueStage match={matchAt(client, match)} cue={cue} timing={still} /> : <Stage />
+  return cue ? (
+    <CueStage match={matchAt(match, client.now())} cue={cue} timing={still} />
+  ) : (
+    <Stage />
+  )
 }
 
 /** One graphic at a point in its life. */

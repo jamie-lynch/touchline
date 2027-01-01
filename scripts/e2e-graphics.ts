@@ -5,7 +5,7 @@
 import { mkdirSync } from 'node:fs'
 import { createRequire } from 'node:module'
 import type { EventBody, MatchEvent, AirChange, Sport } from '@touchline/core'
-import { asLive, fixtures } from '@touchline/fixtures'
+import { asLive, timedFixtures } from '@touchline/fixtures'
 
 const base = process.argv[2] ?? 'http://localhost:8080'
 const out = 'screenshots'
@@ -30,7 +30,7 @@ const post = async <T>(path: string, body: unknown): Promise<T> => {
 
 type Page = any
 async function open(sport: Sport['id']) {
-  const { setup, events } = fixtures[sport]
+  const { setup, events } = timedFixtures[sport]
   const { id: _, ...match } = setup
   const { id } = await post<{ id: string }>('/matches', match)
   let next = 0

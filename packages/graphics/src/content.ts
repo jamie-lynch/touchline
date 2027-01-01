@@ -18,6 +18,7 @@ import {
   sportOf,
   type CaptionCue,
   type CardKind,
+  type Derived,
   type Sport,
   type FullCue,
   type MatchSetup,
@@ -26,15 +27,30 @@ import {
   type Team,
   type TeamSheet,
 } from '@touchline/core'
+import { tennisBug, tennisCaption, tennisFull, type RallyBug, type RallyRow } from './tennis.ts'
 
-export interface Match {
+/** A contest at one moment. clockMs is the match clock, for the ones that have one. */
+export type Match = Derived & { clockMs: number }
+interface TimedMatch {
   setup: MatchSetup
   state: MatchState
-  /** Match clock reading now. */
   clockMs: number
 }
 
-export interface BugContent {
+export type BugContent = ClockBug | RallyBug
+export function bugContent(m: Match): BugContent {
+  return m.shape === 'tennis' ? tennisBug(m) : timedBug(m)
+}
+/** null if there is nothing to show, because the entry has been voided or never existed. */
+export function captionContent(m: Match, cue: CaptionCue): CaptionContent | null {
+  return m.shape === 'tennis' ? tennisCaption(m, cue) : timedCaption(m, cue)
+}
+export function fullContent(m: Match, cue: FullCue): FullContent {
+  return m.shape === 'tennis' ? tennisFull(m, cue) : timedFull(m, cue)
+}
+
+export interface ClockBug {
+  kind: 'clock'
   teams: Record<Team, { shortName: string; colour: string; score: string; note: string }>
   clock: string
   added: string
@@ -88,6 +104,13 @@ export type FullContent =
       pens: string
     }
   | {
+      kind: 'sets'
+      phase: string
+      /** How long it has gone on. */
+      length: string
+      rows: Record<Team, Omit<RallyRow, 'serving' | 'points'> & { players: string[]; won: boolean }>
+    }
+  | {
       kind: 'lineup'
       team: Side
       starters: { number: number; name: string }[]
@@ -95,7 +118,7 @@ export type FullContent =
     }
 
 /** Short text for where the match is: 1st, HT, 2nd, FT and so on. Empty before kick-off. */
-export function phase({ setup, state }: Pick<Match, 'setup' | 'state'>): string {
+export function phase({ setup, state }: Pick<TimedMatch, 'setup' | 'state'>): string {
   const period = sportOf(setup).periods.find((p) => p.id === state.clock.period)
   if (!period) return ''
   // Golden point can finish in either half of extra time.
@@ -110,7 +133,7 @@ const pens = ({ shootout }: MatchState) =>
 const shootoutLine = (setup: MatchSetup, state: MatchState) =>
   state.shootout ? `${sportOf(setup).periods.find((p) => p.shootout)!.label} ${pens(state)}` : ''
 
-export function bugContent({ setup, state, clockMs }: Match): BugContent {
+export function timedBug({ setup, state, clockMs }: TimedMatch): ClockBug {
   const sport = sportOf(setup)
   const limit = sport.fouls?.teamLimit ?? 0
   const { open, period: id } = state.clock
@@ -141,6 +164,7 @@ export function bugContent({ setup, state, clockMs }: Match): BugContent {
   const split = sport.separateAddedTime && clockMs > end
   const ticking = open && period && !period.shootout
   return {
+    kind: 'clock',
     teams: { home: side('home'), away: side('away') },
     clock: ticking ? showClock(sport, id, split ? end : clockMs) : '',
     added: ticking && split ? `+${formatClock(clockMs - end)}` : '',
@@ -149,8 +173,7 @@ export function bugContent({ setup, state, clockMs }: Match): BugContent {
   }
 }
 
-/** null if the entry has been voided or never existed, so there is nothing to show. */
-export function captionContent({ setup, state }: Match, cue: CaptionCue): CaptionContent | null {
+function timedCaption({ setup, state }: TimedMatch, cue: CaptionCue): CaptionContent | null {
   if (cue.type === 'name') return { kind: 'name', title: cue.name, detail: cue.role }
   const entry = state.timeline.find((t) => t.event.id === cue.eventId)
   if (!entry) return null
@@ -194,7 +217,7 @@ export function captionContent({ setup, state }: Match, cue: CaptionCue): Captio
   }
 }
 
-export function fullContent(match: Match, cue: FullCue): FullContent {
+function timedFull(match: TimedMatch, cue: FullCue): FullContent {
   const { setup, state } = match
   const sport = sportOf(setup)
   const { home, away } = setup.teams
@@ -284,7 +307,7 @@ const MOST_ROWS = 24
 /** Points in Gaelic games go sooner, to keep the goals large. */
 const MOST_WITH_POINTS = 14
 
-function timelineRows({ setup, state }: Match): TimelineRow[] {
+function timelineRows({ setup, state }: TimedMatch): TimelineRow[] {
   const sport = sportOf(setup)
   if (sport.highScoring) return gameFlow(setup, state)
   const rows: TimelineRow[] = []

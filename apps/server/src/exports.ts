@@ -10,7 +10,7 @@ import {
   type ExportJob,
   type ExportList,
   type ExportRequest,
-  type MatchSetup,
+  type Contest,
 } from '@touchline/core'
 import type { ExportRow, Store } from './store.ts'
 
@@ -47,7 +47,7 @@ export class Exports {
   }
 
   /** Queues a graphic. Asking again for the same one replaces the earlier file. */
-  add(setup: MatchSetup, request: ExportRequest): ExportJob | null {
+  add(setup: Contest, request: ExportRequest): ExportJob | null {
     const events = this.#store.events(setup.id)
     const label = cueLabel(setup, events, request.cue)
     if (label === null) return null

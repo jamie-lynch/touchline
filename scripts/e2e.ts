@@ -15,7 +15,7 @@ import {
   type MatchState,
   type Sport,
 } from '@touchline/core'
-import { fixtures } from '@touchline/fixtures'
+import { timedFixtures } from '@touchline/fixtures'
 
 const base = process.argv[2] ?? 'http://localhost:8080'
 const out = 'screenshots'
@@ -32,7 +32,7 @@ const check = (what: string, got: unknown, want: unknown) => {
 }
 
 async function run(sport: Sport['id']) {
-  const { events, setup } = fixtures[sport]
+  const { events, setup } = timedFixtures[sport]
   const s = sports[sport]
   const context = await browser.newContext({
     viewport: { width: 1440, height: 900 },

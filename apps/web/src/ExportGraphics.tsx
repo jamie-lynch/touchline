@@ -1,6 +1,7 @@
 import {
   cueLabel,
   exportFormats,
+  shapeOf,
   type Cue,
   type ExportJob,
   type ExportList,
@@ -16,17 +17,11 @@ const formats: Record<ExportRequest['format'], string> = {
   webm: 'Video for the web, WebM',
 }
 const short: Record<ExportRequest['format'], string> = { png: 'PNG', mov: 'ProRes', webm: 'WebM' }
-const fulls: Cue[] = [
-  { type: 'score' },
-  { type: 'stats' },
-  { type: 'timeline' },
-  { type: 'lineup', team: 'home' },
-  { type: 'lineup', team: 'away' },
-]
 
 /** Makes image and video files of the graphics. clips are the entries chosen for the clip list. */
 export function ExportGraphics({ match, clips }: { match: Snapshot; clips: string[] }) {
   const { setup, events, video } = match
+  const fulls = shapeOf(setup).fulls(setup)
   const [list, setList] = useState<ExportList>()
   const [chosen, setChosen] = useState<Set<number>>(new Set([0]))
   const [captions, setCaptions] = useState(false)
@@ -50,7 +45,7 @@ export function ExportGraphics({ match, clips }: { match: Snapshot; clips: strin
   }, [load, busy, last])
 
   const cues: Cue[] = [
-    ...fulls.filter((_, i) => chosen.has(i)),
+    ...fulls.filter((_, i) => chosen.has(i)).map((f) => f.cue),
     ...(captions
       ? clips
           .map((eventId): Cue => ({ type: 'event', eventId }))
@@ -104,7 +99,7 @@ export function ExportGraphics({ match, clips }: { match: Snapshot; clips: strin
       >
         <fieldset>
           <legend>Graphics</legend>
-          {fulls.map((cue, i) => (
+          {fulls.map((f, i) => (
             <label key={i} className="choice">
               <input
                 type="checkbox"
@@ -115,7 +110,7 @@ export function ExportGraphics({ match, clips }: { match: Snapshot; clips: strin
                   setChosen(next)
                 }}
               />
-              {cueLabel(setup, events, cue)}
+              {f.label}
             </label>
           ))}
           <label className="choice">

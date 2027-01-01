@@ -100,9 +100,9 @@ describe('corrections', () => {
   it('finds the void that is holding an entry down', () => {
     const m = play().at('5:00', score('home', 'try')).void('5:10', isScore)
     const id = m.events[1]!.id
-    expect(voidOf(sports.rugby, m.events, id)).toBe(m.events[2])
+    expect(voidOf(m.events, deriveMatch(rugby, m.events).voided, id)).toBe(m.events[2])
     m.void('5:20', (e) => e.type === 'void')
-    expect(voidOf(sports.rugby, m.events, id)).toBeUndefined()
+    expect(voidOf(m.events, deriveMatch(rugby, m.events).voided, id)).toBeUndefined()
   })
 
   it('undoing an amendment restores the original', () => {

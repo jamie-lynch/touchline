@@ -1,4 +1,4 @@
-import { newVideo, type LiveMessage, type Sport } from '@touchline/core'
+import { newVideo, type LiveMessage, type Contest } from '@touchline/core'
 import { fixtures } from '@touchline/fixtures'
 import { MatchService } from '@touchline/service'
 import type { Socket } from '../client.ts'
@@ -110,4 +110,4 @@ export function openSocket(path: string): Socket {
   return socket
 }
 
-export type SportId = Sport['id']
+export type SportId = Contest['sport']

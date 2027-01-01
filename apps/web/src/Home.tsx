@@ -1,4 +1,4 @@
-import { sportOf } from '@touchline/core'
+import { shapeOf } from '@touchline/core'
 import type { MatchSummary } from '@touchline/service'
 import { useEffect, useState } from 'react'
 import { isDemo } from './backend.ts'
@@ -26,19 +26,22 @@ export function Home() {
         {matches?.map(({ setup, createdAt, entries }) => (
           <li key={setup.id}>
             <span className="swatches">
-              <i style={{ background: setup.teams.home.colour }} />
-              <i style={{ background: setup.teams.away.colour }} />
+              {shapeOf(setup)
+                .colours(setup)
+                .map((background, i) => (
+                  <i key={i} style={{ background }} />
+                ))}
             </span>
             <div>
-              <h2>
-                {setup.teams.home.name} v {setup.teams.away.name}
-              </h2>
+              <h2>{shapeOf(setup).title(setup)}</h2>
               <p>
-                {sportOf(setup).name}, set up {new Date(createdAt).toLocaleDateString()},{' '}
-                {entries === 1 ? '1 entry' : `${entries} entries`}
+                {shapeOf(setup).sportName(setup)}, set up {new Date(createdAt).toLocaleDateString()}
+                , {entries === 1 ? '1 entry' : `${entries} entries`}
               </p>
             </div>
-            <button onClick={() => go(`/match/${setup.id}/setup`)}>Edit teams</button>
+            <button onClick={() => go(`/match/${setup.id}/setup`)}>
+              Edit {shapeOf(setup).people}
+            </button>
             <button onClick={() => go(`/match/${setup.id}/graphics`)}>Graphics</button>
             <button onClick={() => go(`/match/${setup.id}/review`)}>Review</button>
             <button className="primary" onClick={() => go(`/match/${setup.id}/operate`)}>

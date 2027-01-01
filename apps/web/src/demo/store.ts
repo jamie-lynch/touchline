@@ -1,11 +1,11 @@
 import {
   newVideo,
   offAir,
-  type MatchEvent,
-  type MatchSetup,
+  type ContestEvent,
+  type Contest,
   type OnAir,
   type SavedReport,
-  type UnsavedEvent,
+  type Unsaved,
   type Video,
 } from '@touchline/core'
 import type { MatchStore, MatchSummary } from '@touchline/service'
@@ -17,7 +17,7 @@ export const PREFIX = 'touchline:'
 const DEMO = `${PREFIX}demo:`
 
 interface Entry {
-  setup: MatchSetup
+  setup: Contest
   createdAt: string
 }
 
@@ -50,30 +50,30 @@ export class BrowserStore implements MatchStore {
       .reverse()
   }
 
-  setup(id: string): MatchSetup | undefined {
+  setup(id: string): Contest | undefined {
     return this.#matches().find((m) => m.setup.id === id)?.setup
   }
 
-  create(setup: MatchSetup) {
+  create(setup: Contest) {
     this.#write('matches', [...this.#matches(), { setup, createdAt: new Date().toISOString() }])
   }
 
-  update(setup: MatchSetup) {
+  update(setup: Contest) {
     this.#write(
       'matches',
       this.#matches().map((m) => (m.setup.id === setup.id ? { ...m, setup } : m)),
     )
   }
 
-  events(matchId: string): MatchEvent[] {
+  events(matchId: string): ContestEvent[] {
     return this.#read(`events:${matchId}`, [])
   }
 
-  append(event: UnsavedEvent): { event: MatchEvent; added: boolean } {
+  append(event: Unsaved<ContestEvent>): { event: ContestEvent; added: boolean } {
     const events = this.events(event.matchId)
     const earlier = events.find((e) => e.id === event.id)
     if (earlier) return { event: earlier, added: false }
-    const stored = { ...event, seq: (events.at(-1)?.seq ?? 0) + 1 } as MatchEvent
+    const stored = { ...event, seq: (events.at(-1)?.seq ?? 0) + 1 } as ContestEvent
     this.#write(`events:${event.matchId}`, [...events, stored])
     return { event: stored, added: true }
   }
@@ -100,7 +100,7 @@ export class BrowserStore implements MatchStore {
   }
 
   /** Adds a finished match, log and all. */
-  import(setup: MatchSetup, events: readonly MatchEvent[], video: Video) {
+  import(setup: Contest, events: readonly ContestEvent[], video: Video) {
     this.create(setup)
     this.#write(`events:${setup.id}`, events)
     this.setVideo(setup.id, video)

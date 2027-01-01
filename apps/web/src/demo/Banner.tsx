@@ -1,4 +1,4 @@
-import { sports } from '@touchline/core'
+import { sportNames } from '@touchline/core'
 import { useState, useSyncExternalStore } from 'react'
 import { go } from '../router.ts'
 import { nowPlaying, play, stop, subscribe } from './autoplay.ts'
@@ -21,8 +21,8 @@ export function Banner() {
       <p>
         Touchline logs a match as it happens, then turns the log into broadcast graphics, a clip
         list and a report. It covers rugby union and league, football, hockey, Gaelic football,
-        hurling and basketball. Watch a scripted match play itself, open one of the finished ones
-        below, or set up your own.
+        hurling, basketball and tennis. Watch a scripted match play itself, open one of the finished
+        ones below, or set up your own.
       </p>
       <div className="buttons">
         {playing ? (
@@ -37,7 +37,7 @@ export function Banner() {
             <label>
               Sport
               <select value={sport} onChange={(e) => setSport(e.target.value as SportId)}>
-                {Object.values(sports).map((s) => (
+                {sportNames.map((s) => (
                   <option key={s.id} value={s.id}>
                     {s.name}
                   </option>
