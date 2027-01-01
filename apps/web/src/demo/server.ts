@@ -44,13 +44,15 @@ function start(): Demo {
     others.postMessage({ matchId, message } satisfies News)
   })
   running = { store, service, sockets }
-  if (store.isNew) seed(store)
+  seed(store)
   return running
 }
 
 /** A finished match in every sport, each with the video already lined up at kick-off. */
 function seed(store: BrowserStore) {
   for (const { setup, events } of Object.values(fixtures).reverse()) {
+    // Someone who came before a sport was added still gets its match.
+    if (store.setup(setup.id)) continue
     const marks = [{ eventId: events[0]!.id, timecode: '10:00:00:00', recording: 'Main camera' }]
     store.import(setup, events, { ...newVideo, marks })
   }

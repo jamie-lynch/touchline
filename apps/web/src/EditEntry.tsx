@@ -4,6 +4,7 @@ import {
   eventErrors,
   parseClock,
   showClock,
+  shirt,
   sportOf,
   type FactEvent,
   type MatchEvent,
@@ -75,13 +76,13 @@ export function EditEntry({
       >
         {none && <option value="">Not known</option>}
         {now !== undefined && !setup.teams[team].squad.some((p) => p.number === now) && (
-          <option value={now}>{now}, not in squad</option>
+          <option value={now}>{shirt(now)}, not in squad</option>
         )}
         {setup.teams[team].squad
           .toSorted((a, b) => a.number - b.number)
           .map((p) => (
             <option key={p.number} value={p.number}>
-              {p.number} {p.name}
+              {shirt(p.number)} {p.name}
             </option>
           ))}
       </select>
@@ -107,7 +108,7 @@ export function EditEntry({
                   change({
                     team: e.target.value as Team,
                     // Shirt numbers mean someone else on the other side.
-                    ...('player' in value && value.player ? { player: null } : {}),
+                    ...('player' in value && value.player !== undefined ? { player: null } : {}),
                   })
                 }
               >
@@ -140,6 +141,18 @@ export function EditEntry({
               </select>
             </label>
           )}
+          {value.type === 'foul' && (
+            <label>
+              Foul
+              <select value={value.kind} onChange={(e) => change({ kind: e.target.value })}>
+                {Object.entries(sport.fouls?.kinds ?? {}).map(([k, f]) => (
+                  <option key={k} value={k}>
+                    {f.label}
+                  </option>
+                ))}
+              </select>
+            </label>
+          )}
           {value.type === 'tally' && (
             <label>
               Stat
@@ -152,7 +165,10 @@ export function EditEntry({
               </select>
             </label>
           )}
-          {(value.type === 'score' || value.type === 'card' || value.type === 'shootout') &&
+          {(value.type === 'score' ||
+            value.type === 'card' ||
+            value.type === 'foul' ||
+            value.type === 'shootout') &&
             players(
               value.team,
               'Player',

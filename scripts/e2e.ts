@@ -8,6 +8,7 @@ import { isDeepStrictEqual } from 'node:util'
 import {
   deriveMatch,
   resultText,
+  shirt,
   sports,
   type MatchEvent,
   type MatchSetup,
@@ -44,7 +45,7 @@ async function run(sport: Sport['id']) {
   const keys = async (...list: (string | number)[]) => {
     for (const k of list) await page.keyboard.press(String(k))
   }
-  const number = (n: number | undefined) => (n === undefined ? [] : [...String(n), 'Enter'])
+  const number = (n: number | undefined) => (n === undefined ? [] : [...shirt(n), 'Enter'])
 
   await page.clock.install({ time: new Date(Date.parse(events[0]!.at) - 60_000) })
   await page.goto(`${base}/new`)
@@ -99,6 +100,9 @@ async function run(sport: Sport['id']) {
       case 'card':
         await keys(team, s.cards[e.kind]!.key, ...number(e.player))
         break
+      case 'foul':
+        await keys(team, s.fouls!.kinds[e.kind].key, ...number(e.player))
+        break
       case 'sub':
         await keys(team, s.subKey, ...number(e.off), ...number(e.on))
         break
@@ -152,6 +156,7 @@ async function run(sport: Sport['id']) {
     goals: m.goals,
     winner: m.winner,
     shootout: m.shootout,
+    fouls: m.fouls,
     stats: m.stats,
     cards: m.cards,
     possession: m.possession.bankedMs,

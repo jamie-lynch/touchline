@@ -56,7 +56,8 @@ export function cueLabel(
     case 'event': {
       const sport = sportOf(setup)
       const e = applyCorrections(sport, events).facts.find((f) => f.id === cue.eventId)
-      if (!e || (e.type !== 'score' && e.type !== 'card' && e.type !== 'sub')) return null
+      if (!e || (e.type !== 'score' && e.type !== 'card' && e.type !== 'foul' && e.type !== 'sub'))
+        return null
       return `${formatMinute(sport, e.period, e.clockMs)} ${describeEvent(setup, e)}`
     }
   }

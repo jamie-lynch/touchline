@@ -1,21 +1,26 @@
-import { fixtures, MatchScript, ball, card, score, sub, tally } from '@touchline/fixtures'
+import { fixtures, MatchScript, ball, card, foul, score, sub, tally } from '@touchline/fixtures'
 import { describe, expect, it } from 'vitest'
 import {
   activeSuspensions,
   deriveMatch,
+  DOUBLE_ZERO,
   eventErrors,
   formatClock,
   formatMinute,
   parseClock,
   globalKeys,
+  newMatchSchema,
+  parseShirt,
   playedMs,
   playerCount,
   readClock,
+  shirt,
   showClock,
   sportOf,
   sports,
   undoTarget,
   voidOf,
+  type FoulKind,
   type MatchEvent,
 } from '../src/index.ts'
 
@@ -257,16 +262,17 @@ describe.each(Object.values(sports))('$name settings', (sport) => {
       ...Object.values(sport.scores).map((s) => s.key),
       ...Object.values(sport.tallies).map((t) => t.key),
       ...Object.values(sport.cards).map((c) => c.key),
+      ...Object.values(sport.fouls?.kinds ?? {}).map((f) => f.key),
       sport.subKey,
     ]
     expect(keys.toSorted()).toEqual([...new Set(keys)].toSorted())
   })
 
-  it('builds stats only from things that exist, using every one but own goals', () => {
-    const known = [...Object.keys(sport.scores), ...Object.keys(sport.tallies)]
-    const used = new Set(sport.stats.flatMap((s) => s.counts))
+  it('builds stats only from things that exist, using every one but own goals and time-outs', () => {
+    const known = [sport.scores, sport.tallies, sport.fouls?.kinds ?? {}].flatMap(Object.keys)
+    const used = new Set(sport.stats.flatMap((s) => [...s.counts, ...(s.misses ?? [])]))
     expect([...used].filter((id) => !known.includes(id))).toEqual([])
-    expect(known.filter((id) => !used.has(id) && id !== 'ownGoal')).toEqual([])
+    expect(known.filter((id) => !used.has(id) && !['ownGoal', 'timeout'].includes(id))).toEqual([])
   })
 })
 
@@ -363,4 +369,56 @@ describe('hockey cards', () => {
     expect(playerCount(sports.hockey, s, 'home', 7 * MIN - 1)).toBe(10)
     expect(playerCount(sports.hockey, s, 'home', 7 * MIN)).toBe(11)
   })
+})
+
+describe('basketball fouls', () => {
+  const setup = fixtures.basketball.setup
+  const start = () => new MatchScript(setup, kickOff).start('q1')
+  const out = (events: MatchEvent[]) => deriveMatch(setup, events).fouls!.home.out
+
+  it('puts a player out after two serious fouls, or one disqualifying', () => {
+    const two = (a: FoulKind, b: FoulKind) =>
+      out(
+        start()
+          .at('1:00', foul('home', a, 4))
+          .at('2:00', foul('home', b, 4)).events,
+      )
+    expect(two('technical', 'flagrant')).toEqual([4])
+    expect(two('flagrant', 'flagrant')).toEqual([4])
+    expect(two('technical', 'minorTechnical')).toEqual([])
+    expect(two('disruptive', 'flagrant')).toEqual([])
+    expect(out(start().at('1:00', foul('home', 'disqualifying', 4)).events)).toEqual([4])
+  })
+
+  it('warns if a player who is out carries on, but not when they are replaced', () => {
+    const gone = () => start().at('1:00', foul('home', 'disqualifying', 4))
+    expect(codes(setup, gone().at('2:00', score('home', 'twoPointer', 4)).events)).toEqual(['out'])
+    expect(codes(setup, gone().at('1:00', sub('home', 4, 9)).events)).toEqual([])
+    const back = gone()
+      .at('1:00', sub('home', 4, 9))
+      .at('5:00', sub('home', 9, 4))
+    expect(codes(setup, back.events)).toEqual(['out'])
+  })
+
+  it('can allow six', () => {
+    const script = start()
+    for (let m = 1; m <= 5; m++) script.at(`${m}:00`, foul('home', 'personal', 4))
+    expect(out(script.events)).toEqual([4])
+    const six = { ...setup, settings: { foulLimit: 6 } }
+    expect(deriveMatch(six, script.events).fouls!.home.out).toEqual([])
+  })
+
+  it('warns about a third time-out in the first half', () => {
+    const script = start()
+    for (let m = 1; m <= 3; m++) script.at(`${m}:00`, tally('away', 'timeout'))
+    expect(codes(setup, script.events)).toEqual(['too-many'])
+  })
+})
+
+it('keeps 0 and 00 apart, and only where players can wear them', () => {
+  expect(['0', '00', '7', '07', '100'].map(parseShirt)).toEqual([0, DOUBLE_ZERO, 7, null, null])
+  expect([0, DOUBLE_ZERO, 7].map(shirt)).toEqual(['0', '00', '7'])
+  const { id: _, ...match } = fixtures.basketball.setup
+  expect(newMatchSchema.safeParse(match).success).toBe(true)
+  expect(newMatchSchema.safeParse({ ...match, sport: 'rugby' }).success).toBe(false)
 })

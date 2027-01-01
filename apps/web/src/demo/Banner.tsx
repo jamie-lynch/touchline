@@ -20,9 +20,9 @@ export function Banner() {
       <h2>Try the demo</h2>
       <p>
         Touchline logs a match as it happens, then turns the log into broadcast graphics, a clip
-        list and a report. It covers rugby union and league, football, hockey, Gaelic football and
-        hurling. Watch a scripted match play itself, open one of the finished ones below, or set up
-        your own.
+        list and a report. It covers rugby union and league, football, hockey, Gaelic football,
+        hurling and basketball. Watch a scripted match play itself, open one of the finished ones
+        below, or set up your own.
       </p>
       <div className="buttons">
         {playing ? (

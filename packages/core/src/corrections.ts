@@ -11,7 +11,7 @@ export interface Issue {
 /** Problems that make an event meaningless for this sport. Empty means it can be stored. */
 export function eventErrors(sport: Sport, event: MatchEvent): string[] {
   const errors: string[] = []
-  const needsPeriod = !['amend', 'void', 'highlight', 'sub', 'card', 'clockSet'].includes(
+  const needsPeriod = !['amend', 'void', 'highlight', 'sub', 'card', 'foul', 'clockSet'].includes(
     event.type,
   )
   const period = sport.periods.find((p) => p.id === event.period)
@@ -25,6 +25,7 @@ export function eventErrors(sport: Sport, event: MatchEvent): string[] {
     errors.push(`${sport.name} has no score called "${event.kind}"`)
   if (event.type === 'card' && !Object.hasOwn(sport.cards, event.kind))
     errors.push(`${sport.name} has no ${event.kind} card`)
+  if (event.type === 'foul' && !sport.fouls) errors.push(`${sport.name} doesn’t count fouls`)
   if (event.type === 'tally' && !Object.hasOwn(sport.tallies, event.stat))
     errors.push(`${sport.name} has no stat called "${event.stat}"`)
   if (event.type === 'shootout' && period && !period.shootout)

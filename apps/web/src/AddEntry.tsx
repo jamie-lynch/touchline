@@ -3,6 +3,7 @@ import {
   showClock,
   readClock,
   realTimeAt,
+  shirt,
   sportOf,
   type EventBody,
   type Team,
@@ -41,7 +42,8 @@ export function AddEntry({
   const [error, setError] = useState('')
 
   const [type, kind] = what.split(':') as [string, string]
-  const teamOnly = type === 'tally' || (type === 'score' && sport.scores[kind]?.teamAward)
+  const teamOnly =
+    type === 'tally' || (type === 'score' && sport.scores[kind]?.teamAward) || kind === 'bench'
 
   const save = () => {
     const clockMs = parseClock(sport, period.id, time)
@@ -63,6 +65,7 @@ export function AddEntry({
       {
         score: { type, kind, team, ...who },
         card: { type, kind, team, ...who },
+        foul: { type, kind, team, ...who },
         sub: { type, team, off: Number(player), on: Number(on) },
         tally: { type, stat: kind, team },
         highlight: { type, ...(note.trim() && { note: note.trim() }) },
@@ -97,7 +100,7 @@ export function AddEntry({
           .toSorted((a, b) => a.number - b.number)
           .map((p) => (
             <option key={p.number} value={p.number}>
-              {p.number} {p.name}
+              {shirt(p.number)} {p.name}
             </option>
           ))}
       </select>
@@ -128,6 +131,11 @@ export function AddEntry({
               {Object.entries(sport.cards).map(([k, c]) => (
                 <option key={k} value={`card:${k}`}>
                   {c.label}
+                </option>
+              ))}
+              {Object.entries(sport.fouls?.kinds ?? {}).map(([k, f]) => (
+                <option key={k} value={`foul:${k}`}>
+                  {f.label}
                 </option>
               ))}
             </optgroup>

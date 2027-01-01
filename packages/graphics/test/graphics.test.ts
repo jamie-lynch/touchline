@@ -224,3 +224,27 @@ describe('sports with their own ways of showing things', () => {
     expect(bugContent(at('league', is('fullTime', 'extraFirst'))).phase).toBe('AET')
   })
 })
+
+describe('basketball', () => {
+  it('counts team fouls on the bug, and says when they give free throws', () => {
+    const m = at('basketball', is('foul', 'q4', { player: 33 }))
+    const { teams } = bugContent(m)
+    expect(teams.home.note).toBe('Fouls 1')
+    expect(teams.away.note).toBe('Fouls 4, bonus to HAR')
+  })
+  it('tells a game of many scores by its runs, foul-outs and quarters', () => {
+    const full = fullContent(at('basketball', is('fullTime', 'ot1')), { type: 'timeline' })
+    expect(
+      full.kind === 'timeline' && full.rows.map((r) => `${r.minute} ${r.team} ${r.text}`),
+    ).toEqual([
+      'Q1 home Won by Harbour',
+      "15' away 10 in a row",
+      'Q2 away Won by Northgate',
+      'Q3 home Won by Harbour',
+      "36' home 8 in a row",
+      "37' away Quill out on fouls",
+      'Q4 home Won by Harbour',
+      'OT home Won by Harbour',
+    ])
+  })
+})

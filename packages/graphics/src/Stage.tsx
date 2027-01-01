@@ -1,4 +1,4 @@
-import type { Team } from '@touchline/core'
+import { shirt, type Team } from '@touchline/core'
 import type { CSSProperties } from 'react'
 import { textOn, type BugContent, type CaptionContent, type FullContent } from './content.ts'
 import { reveal, type Timing } from './layer.ts'
@@ -110,8 +110,8 @@ function Caption({ content, timing }: NonNullable<StageProps['caption']>) {
     <div className="tl-caption">
       <div className="tl-title" style={top}>
         {event && (
-          <i style={onColour(event.colour)} className={event.number ? '' : 'tl-thin'}>
-            {event.number}
+          <i style={onColour(event.colour)} className={event.number !== undefined ? '' : 'tl-thin'}>
+            {event.number === undefined ? '' : shirt(event.number)}
           </i>
         )}
         <b style={fit(content.title, 72, 28)}>{content.title}</b>
@@ -141,14 +141,14 @@ function Full({ content, timing }: NonNullable<StageProps['full']>) {
           <ol>
             {starters.map((p) => (
               <li key={p.number}>
-                <b>{p.number}</b>
+                <b>{shirt(p.number)}</b>
                 <span style={fit(p.name, 42, 17)}>{p.name}</span>
               </li>
             ))}
           </ol>
           {bench.length > 0 && (
             <p>
-              <b>Replacements</b> {bench.map((p) => `${p.number} ${p.name}`).join(', ')}
+              <b>Replacements</b> {bench.map((p) => `${shirt(p.number)} ${p.name}`).join(', ')}
             </p>
           )}
         </div>

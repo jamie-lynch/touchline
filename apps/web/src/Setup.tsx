@@ -52,6 +52,7 @@ export function Setup({ id }: { id?: string }) {
   const [maxSubs, setMaxSubs] = useState(String(sports.rugby.defaults.maxSubs))
   const [sinBin, setSinBin] = useState('10')
   const [period, setPeriod] = useState('40')
+  const [fouls, setFouls] = useState('5')
   const [started, setStarted] = useState(false)
   const [ready, setReady] = useState(!id)
   const [saved, setSaved] = useState<MatchSummary[]>([])
@@ -64,6 +65,7 @@ export function Setup({ id }: { id?: string }) {
     setMaxSubs(String(s.maxSubs ?? ''))
     if (s.sinBinMs) setSinBin(String(s.sinBinMs / 60_000))
     setPeriod(String(s.periodMs / 60_000))
+    if (s.foulLimit) setFouls(String(s.foulLimit))
   }
   const chooseSport = (next: Sport['id']) => {
     setSport(next)
@@ -103,6 +105,7 @@ export function Setup({ id }: { id?: string }) {
         ...(sport.defaults.maxSubs === null
           ? {}
           : { maxSubs: maxSubs === '' ? NaN : Number(maxSubs) }),
+        ...(sport.fouls ? { foulLimit: fouls === '' ? NaN : Number(fouls) } : {}),
         periodMs: Math.round(Number(period) * 60_000),
         ...(sport.defaults.sinBinMs === null
           ? {}
@@ -117,9 +120,11 @@ export function Setup({ id }: { id?: string }) {
             ? `${path[1] === 'home' ? 'Home' : 'Away'} team: ${message}`
             : path[1] === 'maxSubs'
               ? `Enter how many ${sport.subsName.toLowerCase()} are allowed`
-              : path[1] === 'periodMs'
-                ? `Enter how long each ${part} is, from 1 to 60 minutes`
-                : `Enter the ${sport.binName.toLowerCase()} length in minutes`,
+              : path[1] === 'foulLimit'
+                ? 'Enter how many fouls put a player out, from 1 to 10'
+                : path[1] === 'periodMs'
+                  ? `Enter how long each ${part} is, from 1 to 60 minutes`
+                  : `Enter the ${sport.binName.toLowerCase()} length in minutes`,
         ),
       )
       return
@@ -188,6 +193,18 @@ export function Setup({ id }: { id?: string }) {
                   max="99"
                   value={maxSubs}
                   onChange={(e) => setMaxSubs(e.target.value)}
+                />
+              </label>
+            )}
+            {sport.fouls && (
+              <label>
+                Fouls that put a player out
+                <input
+                  type="number"
+                  min="1"
+                  max="10"
+                  value={fouls}
+                  onChange={(e) => setFouls(e.target.value)}
                 />
               </label>
             )}

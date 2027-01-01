@@ -1,5 +1,6 @@
 import {
   activeSuspensions,
+  DOUBLE_ZERO,
   applyCorrections,
   describeEvent,
   formatClock,
@@ -12,6 +13,8 @@ import {
   resultText,
   showClock,
   cardRows,
+  shirt,
+  parseShirt,
   sportOf,
   type FactEvent,
   type Team,
@@ -196,6 +199,7 @@ function Desk({ client, match }: { client: MatchClient; match: Snapshot }) {
           <section>
             <h2>Players</h2>
             {pad(sport.subKey, sport.subName)}
+            {Object.values(sport.fouls?.kinds ?? {}).map((f) => pad(f.key, f.label))}
             {Object.values(sport.cards).map((c) => pad(c.key, c.label))}
           </section>
           <section>
@@ -229,9 +233,9 @@ function Desk({ client, match }: { client: MatchClient; match: Snapshot }) {
               ...cardRows(sport, state),
             ].map((s) => (
               <tr key={s.id}>
-                <td>{s.values?.home ?? '–'}</td>
+                <td>{s.values ? `${s.values.home}${'unit' in s ? s.unit : ''}` : '–'}</td>
                 <th scope="row">{s.label}</th>
-                <td>{s.values?.away ?? '–'}</td>
+                <td>{s.values ? `${s.values.away}${'unit' in s ? s.unit : ''}` : '–'}</td>
               </tr>
             ))}
           </tbody>
@@ -293,9 +297,15 @@ function Scoreboard({
         <p>
           {state.possession.team === t && <span className="ball">Has the ball</span>}
           {count < sport.playersPerSide && <b>{count} players</b>}
+          {state.fouls && !state.finished && (
+            <span>
+              Team fouls {state.fouls[t].team}
+              {state.fouls[t].team >= sport.fouls!.teamLimit && ', bonus against'}
+            </span>
+          )}
           {bins.map((s) => (
             <span key={s.eventId}>
-              {s.player ? `No. ${s.player}` : 'A player'} back in{' '}
+              {s.player === undefined ? 'A player' : `No. ${shirt(s.player)}`} back in{' '}
               {formatClock(s.untilPlayedMs! - played + 999)}
             </span>
           ))}
@@ -387,7 +397,7 @@ function EntryLine({ entry, match, message }: { entry: Entry; match: Snapshot; m
   const { setup } = match
   const team = 'team' in entry ? setup.teams[entry.team] : undefined
   const digits = 'digits' in entry ? entry.digits : ''
-  const named = digits && team?.squad.find((p) => p.number === Number(digits))?.name
+  const named = digits && team?.squad.find((p) => p.number === parseShirt(digits))?.name
   const hint = {
     idle: 'Choose a team: F or J',
     team: 'Now the action',
@@ -402,7 +412,7 @@ function EntryLine({ entry, match, message }: { entry: Entry; match: Snapshot; m
       <div>
         {team && <b>{team.shortName}</b>}
         {entry.step === 'player' && <b>{entry.label}</b>}
-        {entry.step === 'sub' && <b>Sub{entry.off !== undefined && `: ${entry.off} off`}</b>}
+        {entry.step === 'sub' && <b>Sub{entry.off !== undefined && `: ${shirt(entry.off)} off`}</b>}
         {'digits' in entry && <b className="digits">{digits || '_'}</b>}
         {named && <span>{named}</span>}
         <span className="hint">{hint}</span>
@@ -431,20 +441,25 @@ function Lineup({
   const now = useNow(client)
   const played = playedMs(sport, state, state.clock.period, readClock(state.clock, now))
   const off = activeSuspensions(state, played).filter((s) => s.team === team)
+  const fouls = state.fouls?.[team]
   const active = (entry.step === 'player' || entry.step === 'sub') && entry.team === team
   const row = (n: number) => {
     const s = off.find((x) => x.player === n)
     return (
       <li key={n}>
         <button tabIndex={-1} disabled={!active} onClick={() => onPick(team, n)}>
-          <b>{n}</b>
+          <b>{shirt(n)}</b>
           {squad.find((p) => p.number === n)?.name ?? 'Unknown'}
+          {fouls && (fouls.players[n] ?? 0) > 0 && (
+            <em>{fouls.out.includes(n) ? 'out on fouls' : counted(fouls.players[n]!)}</em>
+          )}
           {s && <em>{s.untilPlayedMs === null ? 'sent off' : 'suspended'}</em>}
         </button>
       </li>
     )
   }
-  const on = [...state.onPitch[team]].sort((a, b) => a - b)
+  // 00 comes first, though it is kept as a high number.
+  const on = [...state.onPitch[team]].sort((a, b) => (a % DOUBLE_ZERO) - (b % DOUBLE_ZERO))
   const bench = squad.filter((p) => !on.includes(p.number))
   return (
     <aside
@@ -452,17 +467,19 @@ function Lineup({
       style={{ borderColor: colour }}
       aria-label={`${name} players`}
     >
-      <h2>On the pitch</h2>
+      <h2>On the {sport.area ?? 'pitch'}</h2>
       <ul>{on.map(row)}</ul>
       {bench.length > 0 && (
         <>
-          <h2>Off the pitch</h2>
+          <h2>Off the {sport.area ?? 'pitch'}</h2>
           <ul>{bench.map((p) => row(p.number))}</ul>
         </>
       )}
     </aside>
   )
 }
+
+const counted = (n: number) => `${n} ${n === 1 ? 'foul' : 'fouls'}`
 
 const minor = new Set(['tally', 'possession', 'clock'])
 

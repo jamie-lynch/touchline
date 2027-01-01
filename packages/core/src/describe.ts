@@ -1,13 +1,13 @@
 import type { FactEvent } from './events.ts'
 import { showClock } from './format.ts'
-import { sportOf, type MatchSetup } from './match.ts'
+import { shirt, sportOf, type MatchSetup } from './match.ts'
 
 /** One-line description of an entry, without its team or time. */
 export function describeEvent(setup: MatchSetup, e: FactEvent): string {
   const sport = sportOf(setup)
   const who = (n?: number) => {
     if (n === undefined || !('team' in e) || !e.team) return ''
-    return setup.teams[e.team].squad.find((p) => p.number === n)?.name ?? `No. ${n}`
+    return setup.teams[e.team].squad.find((p) => p.number === n)?.name ?? `No. ${shirt(n)}`
   }
   const withPlayer = (label: string, n?: number) =>
     n === undefined ? label : `${label}, ${who(n)}`
@@ -28,6 +28,8 @@ export function describeEvent(setup: MatchSetup, e: FactEvent): string {
       return withPlayer(sport.scores[e.kind]?.label ?? e.kind, e.player)
     case 'card':
       return withPlayer(sport.cards[e.kind]?.label ?? e.kind, e.player)
+    case 'foul':
+      return withPlayer(sport.fouls?.kinds[e.kind].label ?? e.kind, e.player)
     case 'sub':
       return `${who(e.on)} on for ${who(e.off)}`
     case 'tally':

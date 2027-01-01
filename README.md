@@ -1,6 +1,6 @@
 # Touchline
 
-Live match data for rugby union, rugby league, football, hockey, Gaelic football and hurling. One person logs the match as it happens, and every graphic, stat, highlight timecode and report is worked out from that one log.
+Live match data for rugby union, rugby league, football, hockey, Gaelic football, hurling and basketball. One person logs the match as it happens, and every graphic, stat, highlight timecode and report is worked out from that one log.
 
 **[Try the demo](https://touchline.jamielynch.co.uk)**. It runs entirely in your browser, with a finished match in every sport and one that plays itself.
 
@@ -27,8 +27,9 @@ The full plan is in [docs/plan.html](docs/plan.html). Open it in a browser.
 | Hockey          | 4 × 15, shoot-out, clock counts down | Goal 1                                                     | Green 2 minutes, yellow 5 or 10 |
 | Gaelic football | 2 × 35, extra time, penalties        | Goal 3, point 1, two-pointer 2                             | Black 10 minutes                |
 | Hurling         | 2 × 35, extra time, penalties        | Goal 3, point 1                                            | Black 10 minutes                |
+| Basketball      | 4 × 10, overtime, clock counts down  | Three-pointer 3, two-pointer 2, free throw 1               | Five fouls                      |
 
-Period length, substitutions and the longer suspension can be changed when setting up a match, because competitions differ. The rest is in `packages/core/src/sports.ts`.
+Period length, substitutions, the longer suspension and the foul limit can be changed when setting up a match, because competitions differ. The rest is in `packages/core/src/sports.ts`. Basketball follows the FIBA rules of October 2026.
 
 ## Run it
 

@@ -1,4 +1,6 @@
-import type { Player } from '@touchline/core'
+import { DOUBLE_ZERO, shirt, type Player } from '@touchline/core'
+
+const read = (text: string) => (text === '00' ? DOUBLE_ZERO : Number(text))
 
 /**
  * Reads a pasted squad, one player per line: "14 Reid", "14. Reid", "Reid 14" or just "Reid".
@@ -11,9 +13,9 @@ export function parseSquad(text: string): Player[] {
     .filter(Boolean)
     .map((line) => {
       const before = /^#?(\d{1,2})[\s.,:)-]+(.+)$/.exec(line)
-      if (before) return { number: Number(before[1]), name: before[2]!.trim() }
+      if (before) return { number: read(before[1]!), name: before[2]!.trim() }
       const after = /^(.+?)[\s,(#-]+(\d{1,2})\)?$/.exec(line)
-      if (after) return { number: Number(after[2]), name: after[1]!.trim() }
+      if (after) return { number: read(after[2]!), name: after[1]!.trim() }
       return { number: undefined, name: line }
     })
   const used = new Set(lines.map((l) => l.number))
@@ -27,4 +29,4 @@ export function parseSquad(text: string): Player[] {
 }
 
 export const squadText = (squad: Player[]): string =>
-  squad.map((p) => `${p.number} ${p.name}`).join('\n')
+  squad.map((p) => `${shirt(p.number)} ${p.name}`).join('\n')

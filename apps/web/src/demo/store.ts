@@ -38,10 +38,6 @@ export class BrowserStore implements MatchStore {
   }
   #matches = () => this.#read<Entry[]>('matches', [])
 
-  get isNew(): boolean {
-    return this.#kv.getItem(`${DEMO}matches`) === null
-  }
-
   /** Removes everything Touchline has stored, including entries waiting to be saved. */
   clear() {
     const keys = Array.from({ length: this.#kv.length }, (_, i) => this.#kv.key(i)!)

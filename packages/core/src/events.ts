@@ -1,5 +1,5 @@
 import { z } from 'zod'
-import { cardKinds } from './sports.ts'
+import { cardKinds, foulKinds } from './sports.ts'
 
 /** Fields every event carries, whatever it records. */
 const envelope = {
@@ -17,7 +17,8 @@ const envelope = {
 }
 
 const team = z.enum(['home', 'away'])
-const player = z.int().positive()
+/** A shirt number. 00 is kept as DOUBLE_ZERO. */
+const player = z.int().nonnegative()
 
 export const amendChanges = z
   .strictObject({
@@ -55,6 +56,13 @@ export const matchEventSchema = z.discriminatedUnion('type', [
     ...envelope,
     type: z.literal('card'),
     kind: z.enum(cardKinds),
+    team,
+    player: player.optional(),
+  }),
+  z.strictObject({
+    ...envelope,
+    type: z.literal('foul'),
+    kind: z.enum(foulKinds),
     team,
     player: player.optional(),
   }),

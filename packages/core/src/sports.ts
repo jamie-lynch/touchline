@@ -38,6 +38,36 @@ export interface ScoreKind {
   minor?: boolean
   /** Taken from a free, which Gaelic games count separately in a player's total. */
   free?: boolean
+  /** Starts left out of the clip list, as with free throws. */
+  noClip?: boolean
+}
+
+export const foulKinds = [
+  'personal',
+  'disruptive',
+  'technical',
+  'minorTechnical',
+  'flagrant',
+  'disqualifying',
+  'bench',
+] as const
+export type FoulKind = (typeof foulKinds)[number]
+
+export interface Foul {
+  label: string
+  key: string
+  /** Given to the bench, so there is no player and it isn't a team foul. */
+  bench?: boolean
+  /** Two fouls of these kinds put a player out of the game. */
+  serious?: boolean
+  /** Puts the player out of the game at once. */
+  out?: boolean
+}
+
+export interface Fouls {
+  kinds: Record<FoulKind, Foul>
+  /** After this many in a period, the other side shoots free throws. */
+  teamLimit: number
 }
 
 /** Mildest first. */
@@ -59,7 +89,7 @@ export interface Card {
 }
 
 export interface Sport {
-  id: 'rugby' | 'league' | 'football' | 'hockey' | 'gaelic' | 'hurling'
+  id: 'rugby' | 'league' | 'football' | 'hockey' | 'gaelic' | 'hurling' | 'basketball'
   name: string
   periods: Period[]
   playersPerSide: number
@@ -71,9 +101,12 @@ export interface Sport {
   goalPoints?: number
   scores: Record<string, ScoreKind>
   /** One-key team counts. */
-  tallies: Record<string, { label: string; key: string }>
-  /** Stats for display. Each adds up score kinds and tallies. */
-  stats: { id: string; label: string; counts: string[] }[]
+  tallies: Record<string, { label: string; key: string; limits?: TallyLimit[] }>
+  /**
+   * Stats for display. Each adds up score kinds and tallies. With misses, it is the percentage
+   * that went in instead.
+   */
+  stats: { id: string; label: string; counts: string[]; misses?: string[] }[]
   cards: Partial<Record<CardKind, Card>>
   /** A player's next card has to be a higher one than their last. */
   cardsMustRise?: boolean
@@ -88,7 +121,26 @@ export interface Sport {
   /** Further substitutions allowed once extra time starts. */
   extraSubs?: number
   shootoutKeys?: { scored: string; missed: string }
+  /** Player and team fouls, for sports that count them. */
+  fouls?: Fouls
+  /** So many scores that players get totals, and only runs and period scores are told one by one. */
+  highScoring?: boolean
+  /** Players can wear 0 and 00. */
+  zeroShirts?: boolean
+  /** Play goes on until somebody wins. */
+  noDraws?: boolean
+  /** What extra time is called, and how a result after it is marked. */
+  extraName?: string
+  extraShort?: string
+  /** What the playing area is called. */
+  area?: string
   defaults: MatchSettings
+}
+
+/** The most of something a team can have across some periods, such as time-outs in a half. */
+export interface TallyLimit {
+  periods: string[]
+  most: number
 }
 
 /** Rules that vary between competitions, so can be changed for a match. */
@@ -99,6 +151,8 @@ export interface MatchSettings {
   sinBinMs: number | null
   /** Length of each normal period, such as a half. */
   periodMs: number
+  /** Fouls that put a player out of the game, where they are counted. */
+  foulLimit?: number
 }
 
 /** Keys that mean the same in every sport. */
@@ -555,6 +609,138 @@ const hurling: Sport = {
   ],
 }
 
+/** More than any game has needed. The longest in the NBA had six. */
+const OVERTIMES = 12
+const overtime = (n: number, quarterMinutes: number): Period => {
+  const name = n === 1 ? 'overtime' : `overtime ${n}`
+  return {
+    id: `ot${n}`,
+    label: `O${name.slice(1)}`,
+    short: n === 1 ? 'OT' : `OT${n}`,
+    breakShort: n === 1 ? 'End OT' : `End OT${n}`,
+    phrase: name,
+    breakName: `the end of ${name}`,
+    startMs: (4 * quarterMinutes + (n - 1) * 5) * MIN,
+    lengthMs: 5 * MIN,
+    extra: true,
+    canEnd: true,
+  }
+}
+
+/** FIBA rules, as changed in October 2026. */
+const basketball: Sport = {
+  id: 'basketball',
+  name: 'Basketball',
+  periods: [
+    quarter(1, 10),
+    quarter(2, 10),
+    quarter(3, 10),
+    quarter(4, 10),
+    ...Array.from({ length: OVERTIMES }, (_, i) => overtime(i + 1, 10)),
+  ],
+  playersPerSide: 5,
+  separateAddedTime: false,
+  countsDown: true,
+  highScoring: true,
+  zeroShirts: true,
+  noDraws: true,
+  extraName: 'overtime',
+  extraShort: 'FT OT',
+  area: 'court',
+  scores: {
+    freeThrow: {
+      label: 'Free throw',
+      plural: 'Free throws',
+      key: '1',
+      points: 1,
+      minor: true,
+      noClip: true,
+    },
+    twoPointer: {
+      label: 'Two-pointer',
+      plural: 'Two-pointers',
+      key: '2',
+      points: 2,
+      minor: true,
+    },
+    threePointer: {
+      label: 'Three-pointer',
+      plural: 'Three-pointers',
+      key: '3',
+      points: 3,
+      minor: true,
+    },
+  },
+  tallies: {
+    missedFreeThrow: { label: 'Missed free throw', key: 'Z' },
+    missedTwo: { label: 'Missed two', key: 'X' },
+    missedThree: { label: 'Missed three', key: 'C' },
+    offensiveRebound: { label: 'Offensive rebound', key: 'E' },
+    defensiveRebound: { label: 'Defensive rebound', key: 'R' },
+    assist: { label: 'Assist', key: 'A' },
+    turnover: { label: 'Turnover', key: 'T' },
+    steal: { label: 'Steal', key: 'V' },
+    block: { label: 'Block', key: 'B' },
+    timeout: {
+      label: 'Time-out',
+      key: 'O',
+      limits: [
+        { periods: ['q1', 'q2'], most: 2 },
+        { periods: ['q3', 'q4'], most: 3 },
+        ...Array.from({ length: OVERTIMES }, (_, i) => ({ periods: [`ot${i + 1}`], most: 1 })),
+      ],
+    },
+  },
+  stats: [
+    {
+      id: 'fieldGoals',
+      label: 'Field goals',
+      counts: ['twoPointer', 'threePointer'],
+      misses: ['missedTwo', 'missedThree'],
+    },
+    { id: 'threePointers', label: 'Three-pointers made', counts: ['threePointer'] },
+    {
+      id: 'threePointShare',
+      label: 'Three-point shooting',
+      counts: ['threePointer'],
+      misses: ['missedThree'],
+    },
+    { id: 'freeThrows', label: 'Free throws made', counts: ['freeThrow'] },
+    {
+      id: 'freeThrowShare',
+      label: 'Free-throw shooting',
+      counts: ['freeThrow'],
+      misses: ['missedFreeThrow'],
+    },
+    { id: 'rebounds', label: 'Rebounds', counts: ['offensiveRebound', 'defensiveRebound'] },
+    { id: 'assists', label: 'Assists', counts: ['assist'] },
+    { id: 'turnovers', label: 'Turnovers', counts: ['turnover'] },
+    { id: 'steals', label: 'Steals', counts: ['steal'] },
+    { id: 'blocks', label: 'Blocks', counts: ['block'] },
+    { id: 'fouls', label: 'Fouls', counts: [...foulKinds] },
+  ],
+  cards: {},
+  fouls: {
+    teamLimit: 4,
+    kinds: {
+      personal: { label: 'Personal foul', key: 'P' },
+      disruptive: { label: 'Disruptive foul', key: 'U' },
+      technical: { label: 'Technical foul', key: 'K', serious: true },
+      // Delaying the game and the like. It never leads to a disqualification.
+      minorTechnical: { label: 'Technical foul, category 2', key: 'L' },
+      flagrant: { label: 'Flagrant foul', key: 'G', serious: true },
+      disqualifying: { label: 'Disqualifying foul', key: 'D', out: true },
+      bench: { label: 'Technical foul, bench', key: 'N', bench: true },
+    },
+  },
+  binName: '',
+  subKey: 'S',
+  subName: 'Substitution',
+  subsName: 'Substitutions',
+  periodName: 'quarter',
+  defaults: { maxSubs: null, sinBinMs: null, periodMs: 10 * MIN, foulLimit: 5 },
+}
+
 export const sports: Record<Sport['id'], Sport> = {
   rugby,
   league,
@@ -562,6 +748,7 @@ export const sports: Record<Sport['id'], Sport> = {
   hockey,
   gaelic,
   hurling,
+  basketball,
 }
 
 /** The sport with its normal periods a different length, and everything after them moved. */
