@@ -1,22 +1,31 @@
 import type { z } from 'zod'
 import type { Issue } from './corrections.ts'
 import type { FactEvent, MatchEvent, PerTeam } from './events.ts'
+import type {
+  FieldEvent,
+  FieldFact,
+  FieldSetup,
+  FieldState,
+  NewDressage,
+  NewJumping,
+} from './field.ts'
 import type { Cue } from './graphics.ts'
 import type { MatchSetup, NewMatch } from './match.ts'
 import type { MatchState } from './state.ts'
 import type { NewTennis, TennisEvent, TennisFact, TennisSetup, TennisState } from './tennis.ts'
 
 /** Anything Touchline can follow. Each kind has its own setup, entries and way of adding them up. */
-export type Contest = MatchSetup | TennisSetup
-export type NewContest = NewMatch | NewTennis
-export type ContestEvent = MatchEvent | TennisEvent
+export type Contest = MatchSetup | TennisSetup | FieldSetup
+export type NewContest = NewMatch | NewTennis | NewJumping | NewDressage
+export type ContestEvent = MatchEvent | TennisEvent | FieldEvent
 /** Entries that record something, as opposed to correcting an earlier one. */
-export type ContestFact = FactEvent | TennisFact
+export type ContestFact = FactEvent | TennisFact | FieldFact
 
 /** A contest and everything worked out from its log. */
 export type Derived =
   | { shape: 'timed'; setup: MatchSetup; events: MatchEvent[]; state: MatchState }
   | { shape: 'tennis'; setup: TennisSetup; events: TennisEvent[]; state: TennisState }
+  | { shape: 'field'; setup: FieldSetup; events: FieldEvent[]; state: FieldState }
 export type ContestState = Derived['state']
 export type ShapeId = Derived['shape']
 export type DerivedOf<T extends ShapeId> = Extract<Derived, { shape: T }>
@@ -82,10 +91,23 @@ export interface Shape<S extends Contest, E extends ContestEvent, D> {
   schema: z.ZodType<Omit<S, 'id'>>
   sportName(setup: S): string
   title(setup: S): string
-  /** One for each side. */
+  /** One for each side, or one for the whole competition. */
   colours(setup: S): string[]
+  /** The colour of whoever an entry belongs to, if it belongs to someone. */
+  colour(setup: S, entry: ContestFact): string | undefined
   /** What the setup page mostly changes, as in "Edit teams". */
   people: string
+  /** What the screens call things. */
+  words(setup: S): {
+    /** What lines up as captions by itself: "Scores, cards and substitutions". */
+    captions: string
+    /** What the clip list leaves out until asked: "Show every point, and voided entries". */
+    all: string
+    /** How to add something that was missed, unless there is a button for it. */
+    missed?: string
+    /** The kind of moment to sync video from: "kick-off". */
+    sync: string
+  }
   /** Checks an entry on its way in. */
   read(setup: S, body: unknown): { event: E } | { errors: string[] }
   /** Why a change to the setup can't be made once there are entries, or null if it can. */
@@ -101,7 +123,7 @@ export interface Shape<S extends Contest, E extends ContestEvent, D> {
   fulls(setup: S): FullChoice[]
   clips(setup: S, events: readonly E[]): ClipSource[]
   /** Headings of its own columns in the spreadsheet, in order. */
-  columns: readonly string[]
+  columns(setup: S): readonly string[]
   story(setup: S, events: readonly E[]): Story | null
   extras(setup: S, state: D): Report
   /** The log in words, for Claude. */

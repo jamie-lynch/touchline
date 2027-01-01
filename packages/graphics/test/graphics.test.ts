@@ -1,7 +1,15 @@
-import { changeAir, deriveMatch, offAir, type MatchEvent, type Sport } from '@touchline/core'
-import { timedFixtures } from '@touchline/fixtures'
+import {
+  changeAir,
+  derive,
+  deriveMatch,
+  offAir,
+  type MatchEvent,
+  type Sport,
+} from '@touchline/core'
+import { fixtures, timedFixtures } from '@touchline/fixtures'
 import { describe, expect, it } from 'vitest'
 import { captionContent, fullContent, textOn, timedBug as bugContent } from '../src/content.ts'
+import { bugContent as anyBug, type Match } from '../src/content.ts'
 import { advance, IN_MS, OUT_MS, reveal, settled, still, type Layer } from '../src/layer.ts'
 
 const MIN = 60_000
@@ -252,5 +260,57 @@ describe('basketball', () => {
       'Q4 home Won by Harbour',
       'OT home Won by Harbour',
     ])
+  })
+})
+
+describe('field sports', () => {
+  const at = (sport: 'jumping' | 'dressage', count: number, clockMs = 0) => {
+    const { setup, events } = fixtures[sport]
+    return { ...derive(setup, events.slice(0, count)), clockMs } as Match
+  }
+  it('shows the pair in the arena, and what they have to beat', () => {
+    // Reyes, with a fence down.
+    expect(anyBug(at('jumping', 6, 45_678))).toMatchObject({
+      number: '27',
+      name: 'Tomas Reyes',
+      score: '4',
+      clock: '45.6',
+      notes: ['Copper Kettle', 'To beat: Imogen Vale 0 / 74.31'],
+    })
+    expect(anyBug(at('dressage', 3))).toMatchObject({ name: 'Clara Voss', score: '69.167%' })
+    expect(anyBug(at('jumping', 0))).toMatchObject({ name: 'Harbour Grand Prix', notes: [] })
+  })
+  it('captions a pair coming in, and how they did', () => {
+    const { events } = fixtures.jumping
+    const caption = (type: string, n: number, upTo = events.length) =>
+      captionContent(at('jumping', upTo), {
+        type: 'event',
+        eventId: events.filter((e) => e.type === type)[n]!.id,
+      })
+    expect(caption('enter', 0)).toMatchObject({
+      number: 12,
+      title: 'Imogen Vale',
+      detail: 'Harbour Light',
+    })
+    expect(caption('finish', 0, 3)).toMatchObject({
+      detail: 'Harbour Light, now 1st',
+      result: '0 / 74.31',
+    })
+    expect(caption('out', 0)).toMatchObject({ title: 'Jonah Price', result: 'Retired' })
+    // A second refusal ends the ride without anything else being logged.
+    expect(caption('fault', 3)).toMatchObject({ title: 'Hana Ito', result: 'Eliminated' })
+    expect(caption('fault', 0)).toBe(null)
+  })
+  it('lists placings and who is next', () => {
+    expect(fullContent(at('jumping', 7), { type: 'startlist' })).toMatchObject({
+      rows: [{ name: 'Rosa Lindqvist' }, {}, {}, {}, {}, {}],
+    })
+    expect(
+      fullContent(at('jumping', fixtures.jumping.events.length), { type: 'score' }),
+    ).toMatchObject({
+      phase: 'Final',
+      heads: ['First round', 'Jump-off'],
+      rows: [{ mark: '1st', values: ['0', '0 / 39.86'] }, {}, {}, {}, {}, {}],
+    })
   })
 })

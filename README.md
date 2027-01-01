@@ -1,6 +1,6 @@
 # Touchline
 
-Live match data for rugby union, rugby league, football, hockey, Gaelic football, hurling, basketball and tennis. One person logs the match as it happens, and every graphic, stat, highlight timecode and report is worked out from that one log.
+Live match data for rugby union, rugby league, football, hockey, Gaelic football, hurling, basketball, tennis, show jumping and dressage. One person logs the match as it happens, and every graphic, stat, highlight timecode and report is worked out from that one log.
 
 **[Try the demo](https://touchline.jamielynch.co.uk)**. It runs entirely in your browser, with a finished match in every sport and one that plays itself.
 
@@ -33,6 +33,13 @@ Period length, substitutions, the longer suspension and the foul limit can be ch
 
 Tennis has no clock. It can be singles or doubles, one, three or five sets, with any of the usual endings to the last set, and with or without advantage at deuce.
 
+Show jumping and dressage have a start list, one pair in the arena at a time, and a table of placings.
+
+- **Show jumping** uses Table A: 4 penalties for a knock-down, a foot in the water or a first refusal, and 1 for each second started over the time allowed. You choose the fences, the time allowed, whether the second or third refusal eliminates, and whether ties for first go to a jump-off. Twice the time allowed also eliminates.
+- **Dressage** takes every judge's mark for every movement, with coefficients and collective marks. You enter the test, because published tests are copyright. Percentages go to three decimal places, and collective marks settle ties for the first three places. Errors of course can cost what they do in senior, young rider or national tests.
+
+The rules are the 2026 ones published by Equestrian Australia, which include the FEI's. Two-phase classes, speed classes scored under Table C, and freestyle dressage aren't covered.
+
 ## Run it
 
 With Docker, on your own machine or in a Claude cloud session:
@@ -60,6 +67,12 @@ Press a team (`F` home, `J` away), then an action, then a shirt number and `Ente
 `Ctrl Z` undoes the last entry, `Ctrl Shift Z` brings it back, and `Ctrl Enter` starts or ends a period. Select any entry in the log to correct it.
 
 In tennis, `F` or `J` says who won the point, and that is enough. To say more, press `W` for a winner, `E` for a forced error or `U` for an unforced one straight after. `A` is an ace, `D` a fault and `D` again a double fault. `V` then a side is a code penalty. If a point was given to the wrong side or missed, open it in the log, or the one before it, and every game and set after it is worked out again.
+
+In show jumping, `N` brings in the next pair, `G` starts the clock and `F` stops it. Type the official time and `Enter` if it differs. For a fault, type the fence, then `D` for down, `R` for a refusal or `W` for water.
+
+In dressage, `N` brings in the next pair. Type one mark for each judge, with `.` after a mark to add a half and `T` for ten, then `Enter`. `E` is an error of course and `F` the final salute. Collective marks can be added after that.
+
+In both, `X` is for a pair that can't go on. Someone riding out of order can be called in from the list.
 
 If the connection drops, keep going. Entries wait in the browser and are sent when it returns.
 
@@ -146,9 +159,9 @@ npm run e2e:demo             # builds it and tests it as a visitor would use it
 
 ## How it works
 
-Sports come in shapes. Seven sports are _timed_: two teams, a clock and a score that adds up. Tennis is its own shape, where the log says who won each point. A shape is one object in `packages/core` that says how to read, derive, describe, caption, clip and report its matches. The server, the video tools and the report checker only use that object, so they don't know which sport they have.
+Sports come in shapes. Seven sports are _timed_: two teams, a clock and a score that adds up. Tennis is its own shape, where the log says who won each point. Show jumping and dressage are _field_ sports: a start list, one ride at a time, and placings. A shape is one object in `packages/core` that says how to read, derive, describe, caption, clip and report its matches. The server, the video tools and the report checker only use that object, so they don't know which sport they have.
 
-The log of events is the only thing stored. `derive(setup, events)` rebuilds everything else from it: score, stats, players on the pitch, possession, timeline, games and sets. Mistakes are fixed by adding an `amend` or `void` event, never by editing or deleting. Anything unusual, such as too many subs, gives a warning but still counts.
+The log of events is the only thing stored. `derive(setup, events)` rebuilds everything else from it: score, stats, players on the pitch, possession, timeline, games and sets, penalties, percentages and placings. Mistakes are fixed by adding an `amend` or `void` event, never by editing or deleting. Anything unusual, such as too many subs, gives a warning but still counts.
 
 ## Licence
 

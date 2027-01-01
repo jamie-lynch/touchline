@@ -193,6 +193,7 @@
 /* These vary a lot in length, so the panel is only as tall as it needs to be. */
 .tl-score,
 .tl-timeline,
+.tl-table,
 .tl-lineup {
   top: 50%;
   bottom: auto;
@@ -455,4 +456,72 @@
   padding: 22px 40px;
   font-size: 44px;
   font-weight: 600;
+}
+
+/* One pair at a time, ranked against the rest. */
+.tl-bar .tl-ride {
+  background: var(--tl-ink);
+  color: var(--tl-paper);
+}
+.tl-bar .tl-ride-number {
+  min-width: 24px;
+}
+.tl-table {
+  grid-template-rows: 130px auto;
+}
+.tl-full.tl-table header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 40px;
+  padding: 0 48px;
+  white-space: nowrap;
+}
+.tl-full.tl-table header b {
+  border: 0;
+}
+.tl-full.tl-table header em {
+  background: none;
+  color: inherit;
+}
+.tl-table .tl-body {
+  padding: 16px 48px 28px;
+}
+.tl-table .tl-body > p {
+  padding: 20px 0 8px;
+  font-size: 44px;
+}
+.tl-heads,
+.tl-place {
+  display: grid;
+  align-items: center;
+  column-gap: 24px;
+  text-align: right;
+}
+.tl-heads {
+  height: 44px;
+  font-size: 28px;
+  font-weight: 600;
+  color: #b9c6d6;
+}
+.tl-place {
+  height: 64px;
+  border-top: 2px solid #ffffff30;
+  font-size: 42px;
+  white-space: nowrap;
+}
+.tl-place:first-child {
+  border-top: 0;
+}
+.tl-place b {
+  text-align: left;
+  color: #ffb287;
+}
+.tl-place span {
+  text-align: left;
+}
+.tl-place i {
+  margin-left: 12px;
+  font-weight: 500;
+  color: #b9c6d6;
 }

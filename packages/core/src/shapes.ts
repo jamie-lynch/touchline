@@ -1,9 +1,11 @@
+import { isField } from './field.ts'
+import { field } from './field-shape.ts'
 import type { AnyShape, Contest, ContestEvent, Derived, NewContest } from './shape.ts'
 import { isTennis, tennis } from './tennis.ts'
 import { timed } from './timed.ts'
 
 export const shapeOf = (setup: Pick<Contest, 'sport'>): AnyShape =>
-  isTennis(setup) ? tennis : timed
+  (isTennis(setup) ? tennis : isField(setup) ? field : timed) as AnyShape
 
 export function derive(setup: Contest, events: readonly ContestEvent[]): Derived {
   const shape = shapeOf(setup)
@@ -14,6 +16,7 @@ export function derive(setup: Contest, events: readonly ContestEvent[]): Derived
 export const sportNames: { id: Contest['sport']; name: string }[] = [
   ...timed.sports,
   ...tennis.sports,
+  ...field.sports,
 ]
 
 /** Checks what someone has set up, whichever sport it says it is. */

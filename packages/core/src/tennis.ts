@@ -551,6 +551,13 @@ export const tennis: Shape<TennisSetup, TennisEvent, TennisState> & {
   title: ({ teams }) => `${teams.home.name} v ${teams.away.name}`,
   colours: ({ teams }) => [teams.home.colour, teams.away.colour],
   people: 'players',
+  colour: ({ teams }, e) => ('team' in e && e.team ? teams[e.team].colour : undefined),
+  words: () => ({
+    captions: 'Breaks of serve and sets',
+    all: 'Show every point, and voided entries',
+    missed: 'To add a missed point, open the one before it.',
+    sync: 'the first point',
+  }),
   read(_, body) {
     const parsed = tennisEventSchema.safeParse(body)
     return parsed.success ? { event: parsed.data } : { errors: zodMessages(parsed.error) }
@@ -630,7 +637,7 @@ export const tennis: Shape<TennisSetup, TennisEvent, TennisState> & {
       }
     })
   },
-  columns,
+  columns: () => columns,
   story: tennisStory,
   extras: tennisExtras,
   facts: tennisFacts,

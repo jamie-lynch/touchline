@@ -21,6 +21,14 @@ export const timed: Shape<MatchSetup, MatchEvent, MatchState> & {
   title: ({ teams }) => `${teams.home.name} v ${teams.away.name}`,
   colours: ({ teams }) => [teams.home.colour, teams.away.colour],
   people: 'teams',
+  colour: ({ teams }, e) => ('team' in e && e.team ? teams[e.team].colour : undefined),
+  words: (setup) => ({
+    captions: sportOf(setup).fouls
+      ? 'Scores, fouls and substitutions'
+      : 'Scores, cards and substitutions',
+    all: 'Show stats, clock and voided entries',
+    sync: 'kick-off',
+  }),
   read(setup, body) {
     const parsed = matchEventSchema.safeParse(body)
     if (!parsed.success) return { errors: zodMessages(parsed.error) }
@@ -58,7 +66,7 @@ export const timed: Shape<MatchSetup, MatchEvent, MatchState> & {
     { key: 'J', label: `${away.name} line-up`, cue: { type: 'lineup', team: 'away' } },
   ],
   clips: timedClips,
-  columns: timedColumns,
+  columns: () => timedColumns,
   story: tellStory,
   extras: timedExtras,
   facts: timedFacts,

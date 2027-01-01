@@ -1,4 +1,4 @@
-import { captionCue, shapeOf, sportOf, type AirChange, type Cue } from '@touchline/core'
+import { captionCue, shapeOf, type AirChange, type Cue } from '@touchline/core'
 import { Loading } from './Loading.tsx'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { isDemo } from './backend.ts'
@@ -195,16 +195,7 @@ function Panel({ client, match }: { client: MatchClient; match: Snapshot }) {
             </li>
           ))}
         </ol>
-        {events.length === 0 && (
-          <p>
-            {match.shape === 'tennis'
-              ? 'Breaks of serve and sets'
-              : sportOf(match.setup).fouls
-                ? 'Scores, fouls and substitutions'
-                : 'Scores, cards and substitutions'}{' '}
-            appear here as they happen.
-          </p>
-        )}
+        {events.length === 0 && <p>{shape.words(setup).captions} appear here as they happen.</p>}
       </section>
       <section>
         <h2>Full screen</h2>

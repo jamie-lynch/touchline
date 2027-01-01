@@ -6,8 +6,9 @@ Plan: `docs/plan.html`. Progress: `README.md`.
 - The event log is the only source of truth. Never store or send a derived total as if it were data.
 - Corrections are `amend` and `void` events. Don't edit or delete logged events.
 - `packages/core` stays pure: no I/O, and no reading the current time. Pass `now` in.
-- Each sport has a shape, `timed` or `tennis`, described by the `Shape` interface in `packages/core/src/shape.ts`. Shared code goes through `shapeOf(setup)` and never assumes a clock, teams of numbered players, or a score that adds up. Only screens and graphics made for one shape may check `match.shape`.
+- Each sport has a shape, `timed`, `tennis` or `field`, described by the `Shape` interface in `packages/core/src/shape.ts`. Shared code goes through `shapeOf(setup)` and never assumes a clock, teams of numbered players, or a score that adds up. Only screens and graphics made for one shape may check `match.shape`.
 - In tennis, log who won each point and nothing that follows from it. Games, sets, server and chances come from `deriveTennis`. A point logged late says which entry it goes `after`.
+- In field sports, every entry says which `entrant` and `round` it belongs to. Penalties, percentages, eliminations by rule and placings come from `deriveField`. Scoring is in `jumping.ts` and `dressage.ts`. Numbers, and the order of movements and judges, identify things in the log, so they can't change once it has started.
 - Differences between timed sports belong in `packages/core/src/sports.ts`, not in `if (sport === ...)` checks. A new sport also needs a scripted match in `packages/fixtures`, with its results worked out by hand in `matches.test.ts`.
 - Write scores with `resultText`, `sideScore` or `headlineScore`, and clocks with `showClock`. Gaelic scores are goals and points (1-12), and the hockey clock counts down. The log always counts up.
 - `clockMs` is the displayed clock, so each period starts from its usual reading (40:00 or 45:00 after half-time) however long the last one ran. Use `playedMs` for durations that can cross a break.

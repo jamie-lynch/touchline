@@ -9,6 +9,7 @@ import {
   type Derived,
   type DerivedOf,
   type EventBody,
+  type FieldBody,
   type OnAir,
   type ShapeId,
   type TennisBody,
@@ -19,7 +20,7 @@ import {
 /** Something to log. The client adds the time, and for a timed match the clock. */
 export interface Draft {
   id: string
-  body: EventBody | TennisBody
+  body: EventBody | TennisBody | FieldBody
   /**
    * For starting a period, which has its own place on the clock, and for entries added later,
    * which also need the real time they happened.
