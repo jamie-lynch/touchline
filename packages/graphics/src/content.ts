@@ -27,6 +27,7 @@ import {
   type Team,
   type TeamSheet,
 } from '@touchline/core'
+import { cricketBug, cricketCaption, cricketFull, type InningsBug } from './cricket.ts'
 import { fieldBug, fieldCaption, fieldFull, type RideBug, type TableFull } from './field.ts'
 import { tennisBug, tennisCaption, tennisFull, type RallyBug, type RallyRow } from './tennis.ts'
 
@@ -38,18 +39,21 @@ interface TimedMatch {
   clockMs: number
 }
 
-export type BugContent = ClockBug | RallyBug | RideBug
+export type BugContent = ClockBug | RallyBug | RideBug | InningsBug
 export function bugContent(m: Match): BugContent {
   if (m.shape === 'field') return fieldBug(m)
+  if (m.shape === 'cricket') return cricketBug(m)
   return m.shape === 'tennis' ? tennisBug(m) : timedBug(m)
 }
 /** null if there is nothing to show, because the entry has been voided or never existed. */
 export function captionContent(m: Match, cue: CaptionCue): CaptionContent | null {
   if (m.shape === 'field') return fieldCaption(m, cue)
+  if (m.shape === 'cricket') return cricketCaption(m, cue)
   return m.shape === 'tennis' ? tennisCaption(m, cue) : timedCaption(m, cue)
 }
 export function fullContent(m: Match, cue: FullCue): FullContent {
   if (m.shape === 'field') return fieldFull(m, cue)
+  if (m.shape === 'cricket') return cricketFull(m, cue)
   return m.shape === 'tennis' ? tennisFull(m, cue) : timedFull(m, cue)
 }
 
@@ -238,8 +242,10 @@ function timedFull(match: TimedMatch, cue: FullCue): FullContent {
         bench: sheet.squad.filter((p) => !sheet.starters.includes(p.number)),
       }
     }
-    // Only competitions with a running order have a start list. Here it means the score.
+    // These belong to other kinds of sport. Here they mean the score.
     case 'startlist':
+    case 'batting':
+    case 'bowling':
     case 'score':
       return {
         kind: 'score',

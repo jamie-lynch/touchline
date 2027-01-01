@@ -1,4 +1,6 @@
 export * from './corrections.ts'
+export * from './cricket.ts'
+export * from './cricket-report.ts'
 export * from './describe.ts'
 export * from './events.ts'
 export * from './field.ts'

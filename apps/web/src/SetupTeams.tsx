@@ -1,6 +1,7 @@
 import {
   settingsOf,
   sports,
+  type Contest,
   type MatchSettings,
   type MatchSetup,
   type Sport,
@@ -8,21 +9,22 @@ import {
   type TeamSheet,
 } from '@touchline/core'
 import { timedFixtures } from '@touchline/fixtures'
-import { useState } from 'react'
+import type { MatchSummary } from '@touchline/service'
+import { useState, type Dispatch, type SetStateAction } from 'react'
 import type { FormProps } from './Setup.tsx'
 import { parseSquad, squadText } from './squad.ts'
 
-interface Form {
+export interface TeamForm {
   name: string
   shortName: string
   colour: string
   squad: string
 }
 const teams = ['home', 'away'] as const
-const blank = (colour: string): Form => ({ name: '', shortName: '', colour, squad: '' })
+export const blank = (colour: string): TeamForm => ({ name: '', shortName: '', colour, squad: '' })
 
 /** Starters first, so that "the first 15 lines start" stays true when a match is edited. */
-const toForm = (t: TeamSheet): Form => ({
+export const toForm = (t: TeamSheet): TeamForm => ({
   name: t.name,
   shortName: t.shortName,
   colour: t.colour,
@@ -32,14 +34,14 @@ const toForm = (t: TeamSheet): Form => ({
   ]),
 })
 
-const toSheet = (f: Form, sport: Sport): TeamSheet => {
+export const toSheet = (f: TeamForm, starters: number): TeamSheet => {
   const squad = parseSquad(f.squad)
   return {
     name: f.name.trim(),
     shortName: f.shortName.trim().toUpperCase(),
     colour: f.colour,
     squad,
-    starters: squad.slice(0, sport.playersPerSide).map((p) => p.number),
+    starters: squad.slice(0, starters).map((p) => p.number),
   }
 }
 
@@ -74,21 +76,14 @@ export function SetupTeams({
     setFouls(String(settings.foulLimit ?? 5))
   }
 
-  const edit = (t: Team, change: Partial<Form>) =>
-    setForm((f) => ({ ...f, [t]: { ...f[t], ...change } }))
-
-  // Teams from earlier matches in this sport, latest version of each.
-  const known = new Map<string, TeamSheet>()
-  for (const { setup } of saved)
-    if (setup.sport === sportId && 'teams' in setup)
-      for (const t of teams)
-        if (!known.has(setup.teams[t].name)) known.set(setup.teams[t].name, setup.teams[t])
-
   const save = () =>
     onSave(
       {
         sport: sportId,
-        teams: { home: toSheet(form.home, sport), away: toSheet(form.away, sport) },
+        teams: {
+          home: toSheet(form.home, sport.playersPerSide),
+          away: toSheet(form.away, sport.playersPerSide),
+        },
         settings: {
           ...(sport.defaults.maxSubs === null
             ? {}
@@ -181,72 +176,108 @@ export function SetupTeams({
           </button>
         )}
       </div>
-      <div className="teams">
-        {teams.map((t) => {
-          const f = form[t]
-          const count = parseSquad(f.squad).length
-          return (
-            <section key={t} style={{ borderTopColor: f.colour }}>
-              <h2>{t === 'home' ? 'Home team' : 'Away team'}</h2>
-              {known.size > 0 && (
-                <label>
-                  Use a saved team
-                  <select value="" onChange={(e) => edit(t, toForm(known.get(e.target.value)!))}>
-                    <option value="" disabled>
-                      Choose
-                    </option>
-                    {[...known.keys()].sort().map((n) => (
-                      <option key={n}>{n}</option>
-                    ))}
-                  </select>
-                </label>
-              )}
-              <div className="names">
-                <label>
-                  Name
-                  <input
-                    id={`${t}-name`}
-                    value={f.name}
-                    onChange={(e) => edit(t, { name: e.target.value })}
-                  />
-                </label>
-                <label>
-                  Short name
-                  <input
-                    id={`${t}-short`}
-                    maxLength={4}
-                    value={f.shortName}
-                    onChange={(e) => edit(t, { shortName: e.target.value })}
-                  />
-                </label>
-                <label>
-                  Colour
-                  <input
-                    type="color"
-                    value={f.colour}
-                    onChange={(e) => edit(t, { colour: e.target.value })}
-                  />
-                </label>
-              </div>
+      <TeamSections
+        sport={sportId}
+        starters={sport.playersPerSide}
+        form={form}
+        onForm={setForm}
+        saved={saved}
+      />
+    </form>
+  )
+}
+
+/** Names, colours and squads. */
+export function TeamSections({
+  sport,
+  starters,
+  form,
+  onForm,
+  saved,
+}: {
+  sport: Contest['sport']
+  /** How many start. */
+  starters: number
+  form: Record<Team, TeamForm>
+  onForm: Dispatch<SetStateAction<Record<Team, TeamForm>>>
+  saved: MatchSummary[]
+}) {
+  const edit = (t: Team, change: Partial<TeamForm>) =>
+    onForm((f) => ({ ...f, [t]: { ...f[t], ...change } }))
+
+  // Teams from earlier matches in this sport, latest version of each.
+  const known = new Map<string, TeamSheet>()
+  for (const { setup } of saved)
+    if (setup.sport === sport && 'teams' in setup && setup.sport !== 'tennis')
+      for (const t of teams)
+        if (!known.has(setup.teams[t].name)) known.set(setup.teams[t].name, setup.teams[t])
+
+  return (
+    <div className="teams">
+      {teams.map((t) => {
+        const f = form[t]
+        const count = parseSquad(f.squad).length
+        return (
+          <section key={t} style={{ borderTopColor: f.colour }}>
+            <h2>{t === 'home' ? 'Home team' : 'Away team'}</h2>
+            {known.size > 0 && (
               <label>
-                Squad, one player per line
-                <textarea
-                  id={`${t}-squad`}
-                  rows={16}
-                  value={f.squad}
-                  placeholder={'1 Tully\n2 Brandt\n3 Osei'}
-                  onChange={(e) => edit(t, { squad: e.target.value })}
+                Use a saved team
+                <select value="" onChange={(e) => edit(t, toForm(known.get(e.target.value)!))}>
+                  <option value="" disabled>
+                    Choose
+                  </option>
+                  {[...known.keys()].sort().map((n) => (
+                    <option key={n}>{n}</option>
+                  ))}
+                </select>
+              </label>
+            )}
+            <div className="names">
+              <label>
+                Name
+                <input
+                  id={`${t}-name`}
+                  value={f.name}
+                  onChange={(e) => edit(t, { name: e.target.value })}
                 />
               </label>
-              <p>
-                {count < sport.playersPerSide
-                  ? `${count} of ${sport.playersPerSide} starters. You can add the rest later.`
-                  : `The first ${sport.playersPerSide} start, with ${count - sport.playersPerSide} on the bench.`}
-              </p>
-            </section>
-          )
-        })}
-      </div>
-    </form>
+              <label>
+                Short name
+                <input
+                  id={`${t}-short`}
+                  maxLength={4}
+                  value={f.shortName}
+                  onChange={(e) => edit(t, { shortName: e.target.value })}
+                />
+              </label>
+              <label>
+                Colour
+                <input
+                  type="color"
+                  value={f.colour}
+                  onChange={(e) => edit(t, { colour: e.target.value })}
+                />
+              </label>
+            </div>
+            <label>
+              Squad, one player per line
+              <textarea
+                id={`${t}-squad`}
+                rows={16}
+                value={f.squad}
+                placeholder={'1 Tully\n2 Brandt\n3 Osei'}
+                onChange={(e) => edit(t, { squad: e.target.value })}
+              />
+            </label>
+            <p>
+              {count < starters
+                ? `${count} of ${starters} starters. You can add the rest later.`
+                : `The first ${starters} start, with ${count - starters} on the bench.`}
+            </p>
+          </section>
+        )
+      })}
+    </div>
   )
 }

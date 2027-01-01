@@ -58,10 +58,10 @@ export function EntryLog({
                 <span>{shape.when(setup, state, fact)}</span>
                 <i
                   style={{
-                    background: shape.colour(setup, fact) ?? 'transparent',
+                    background: shape.colour(setup, fact, state) ?? 'transparent',
                   }}
                 />
-                <span>{shape.describe(setup, fact)}</span>
+                <span>{shape.describe(setup, fact, state)}</span>
                 {state.warnings
                   .filter((w) => w.eventId === fact.id)
                   .map((w) => (

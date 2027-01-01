@@ -15,7 +15,7 @@ const player = z.strictObject({
   name: z.string().trim().min(1).max(60),
 })
 
-const teamSheet = z
+export const teamSheet = z
   .strictObject({
     name: z.string().trim().min(1, 'Enter a team name').max(60),
     shortName: z.string().trim().min(1, 'Enter a short name').max(4, 'Use up to 4 letters'),

@@ -1,5 +1,12 @@
 import type { z } from 'zod'
 import type { Issue } from './corrections.ts'
+import type {
+  CricketEvent,
+  CricketFact,
+  CricketSetup,
+  CricketState,
+  NewCricket,
+} from './cricket.ts'
 import type { FactEvent, MatchEvent, PerTeam } from './events.ts'
 import type {
   FieldEvent,
@@ -15,17 +22,18 @@ import type { MatchState } from './state.ts'
 import type { NewTennis, TennisEvent, TennisFact, TennisSetup, TennisState } from './tennis.ts'
 
 /** Anything Touchline can follow. Each kind has its own setup, entries and way of adding them up. */
-export type Contest = MatchSetup | TennisSetup | FieldSetup
-export type NewContest = NewMatch | NewTennis | NewJumping | NewDressage
-export type ContestEvent = MatchEvent | TennisEvent | FieldEvent
+export type Contest = MatchSetup | TennisSetup | FieldSetup | CricketSetup
+export type NewContest = NewMatch | NewTennis | NewJumping | NewDressage | NewCricket
+export type ContestEvent = MatchEvent | TennisEvent | FieldEvent | CricketEvent
 /** Entries that record something, as opposed to correcting an earlier one. */
-export type ContestFact = FactEvent | TennisFact | FieldFact
+export type ContestFact = FactEvent | TennisFact | FieldFact | CricketFact
 
 /** A contest and everything worked out from its log. */
 export type Derived =
   | { shape: 'timed'; setup: MatchSetup; events: MatchEvent[]; state: MatchState }
   | { shape: 'tennis'; setup: TennisSetup; events: TennisEvent[]; state: TennisState }
   | { shape: 'field'; setup: FieldSetup; events: FieldEvent[]; state: FieldState }
+  | { shape: 'cricket'; setup: CricketSetup; events: CricketEvent[]; state: CricketState }
 export type ContestState = Derived['state']
 export type ShapeId = Derived['shape']
 export type DerivedOf<T extends ShapeId> = Extract<Derived, { shape: T }>
@@ -94,7 +102,7 @@ export interface Shape<S extends Contest, E extends ContestEvent, D> {
   /** One for each side, or one for the whole competition. */
   colours(setup: S): string[]
   /** The colour of whoever an entry belongs to, if it belongs to someone. */
-  colour(setup: S, entry: ContestFact): string | undefined
+  colour(setup: S, entry: ContestFact, state?: D): string | undefined
   /** What the setup page mostly changes, as in "Edit teams". */
   people: string
   /** What the screens call things. */
@@ -116,7 +124,8 @@ export interface Shape<S extends Contest, E extends ContestEvent, D> {
   headline(setup: S, state: D): string
   /** Entries that still stand, in order. */
   standing(setup: S, events: readonly E[]): ContestFact[]
-  describe(setup: S, entry: ContestFact): string
+  /** In words. The state fills in who was involved, where the entry itself doesn't say. */
+  describe(setup: S, entry: ContestFact, state?: D): string
   /** Where an entry was in the contest, such as 23' or Set 2. */
   when(setup: S, state: D, entry: ContestFact): string
   captions(setup: S, state: D): CaptionChoice[]

@@ -19,6 +19,8 @@ import { download } from './download.ts'
 import { EditRide } from './EditRide.tsx'
 import { restoreField } from './field-entry.ts'
 import { EditPoint } from './EditPoint.tsx'
+import { restoreCricket } from './cricket-entry.ts'
+import { EditBall } from './EditBall.tsx'
 import { EditEntry } from './EditEntry.tsx'
 import { ExportGraphics } from './ExportGraphics.tsx'
 import { restore } from './entry.ts'
@@ -238,7 +240,7 @@ function Desk({ client, match }: { client: MatchClient; match: Snapshot }) {
                       <td colSpan={8}>
                         <button className="entry-link" onClick={() => setEditing(event.id)}>
                           <i style={{ background: colourOf(match, event) }} />
-                          <s>{shape.describe(setup, event)}</s>
+                          <s>{shape.describe(setup, event, state)}</s>
                         </button>
                         <small>Voided</small>
                       </td>
@@ -268,6 +270,15 @@ function Desk({ client, match }: { client: MatchClient; match: Snapshot }) {
           onClose={() => setEditing(undefined)}
           onLog={(d) => client.log(d)}
           onRestore={() => client.log(restoreTennis({ ...match, newId }, editing))}
+        />
+      )}
+      {editing && match.shape === 'cricket' && (
+        <EditBall
+          match={match}
+          id={editing}
+          onClose={() => setEditing(undefined)}
+          onLog={(d) => client.log(d)}
+          onRestore={() => client.log(restoreCricket({ ...match, newId }, editing))}
         />
       )}
       {editing && match.shape === 'field' && (
@@ -301,8 +312,8 @@ function Desk({ client, match }: { client: MatchClient; match: Snapshot }) {
 }
 
 const isFact = (e: { type: string }) => e.type !== 'amend' && e.type !== 'void'
-const colourOf = ({ setup }: Snapshot, e: ContestFact) =>
-  shapeOf(setup).colour(setup, e) ?? 'transparent'
+const colourOf = ({ setup, state }: Snapshot, e: ContestFact) =>
+  shapeOf(setup).colour(setup, e, state) ?? 'transparent'
 
 function SyncMarks({ match, client }: { match: Snapshot; client: MatchClient }) {
   const { setup, events, video } = match

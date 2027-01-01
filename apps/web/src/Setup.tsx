@@ -9,6 +9,7 @@ import {
 import { useEffect, useState } from 'react'
 import type { MatchSummary } from '@touchline/service'
 import { ApiError, api, go } from './router.ts'
+import { SetupCricket } from './SetupCricket.tsx'
 import { SetupField } from './SetupField.tsx'
 import { SetupTeams } from './SetupTeams.tsx'
 import { SetupTennis } from './SetupTennis.tsx'
@@ -110,13 +111,18 @@ export function Setup({ id }: { id?: string }) {
               sport={sport}
               {...(current && isField(current) && { current })}
             />
+          ) : sport === 'cricket' ? (
+            <SetupCricket {...shared} {...(current?.sport === 'cricket' && { current })} />
           ) : sport === 'tennis' ? (
             <SetupTennis {...shared} {...(current?.sport === 'tennis' && { current })} />
           ) : (
             <SetupTeams
               {...shared}
               sportId={sport}
-              {...(current && !isField(current) && current.sport !== 'tennis' && { current })}
+              {...(current &&
+                !isField(current) &&
+                current.sport !== 'tennis' &&
+                current.sport !== 'cricket' && { current })}
             />
           )}
           {alerts}

@@ -17,6 +17,8 @@ export const fullCue = z.discriminatedUnion('type', [
   z.strictObject({ type: z.literal('timeline') }),
   z.strictObject({ type: z.literal('lineup'), team }),
   z.strictObject({ type: z.literal('startlist') }),
+  z.strictObject({ type: z.literal('batting'), team }),
+  z.strictObject({ type: z.literal('bowling'), team }),
 ])
 export type CaptionCue = z.infer<typeof captionCue>
 export type FullCue = z.infer<typeof fullCue>

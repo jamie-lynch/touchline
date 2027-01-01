@@ -314,3 +314,95 @@ describe('field sports', () => {
     })
   })
 })
+
+describe('cricket', () => {
+  const { setup, events } = fixtures.cricket
+  const full = derive(setup, events)
+  const entries = full.shape === 'cricket' ? full.state.entries : []
+  const at = (count = events.length) =>
+    ({ ...derive(setup, events.slice(0, count)), clockMs: 0 }) as Match
+  /** Just after a ball, counted from the start of an innings. */
+  const after = (innings: number, over: string) => {
+    const e = entries.findLast((x) => x.innings === innings && x.over === over)!.event
+    return { id: e.id, match: at(events.findIndex((x) => x.id === e.id) + 1) }
+  }
+  it('shows both batters, the bowler and the over so far', () => {
+    expect(anyBug(after(0, '1.4').match)).toMatchObject({
+      shortName: 'HAR',
+      score: '18–0',
+      overs: '1.4',
+      batters: [
+        { name: 'Vale', runs: '7', balls: '5', facing: true },
+        { name: 'Reyes', runs: '10', balls: '5', facing: false },
+      ],
+      bowler: { name: 'Sato', figures: '0–12' },
+      balls: ['4', 'wd', '1', '.', '6'],
+      notes: ['Run rate 10.80'],
+    })
+  })
+  it('clears the over once the next bowler is on, and says what is needed', () => {
+    const { match } = after(1, '8.6')
+    expect(anyBug(match)).toMatchObject({ balls: ['6', '1', '6', '1', 'W', '4'] })
+    const next = at(events.indexOf(match.events.at(-1) as never) + 2)
+    expect(anyBug(next)).toMatchObject({
+      balls: [],
+      bowler: { name: 'Hart', figures: '1–11' },
+      notes: ['Need 21 from 6 balls'],
+    })
+  })
+  it('announces a free hit, the target and the result', () => {
+    expect(anyBug(after(0, '3.1').match)).toMatchObject({ notes: ['Run rate 12.00'] })
+    const noBall = entries.find((e) => e.event.delivery === 'noBall')!.event
+    const free = at(events.findIndex((e) => e.id === noBall.id) + 1)
+    expect(anyBug(free)).toMatchObject({ notes: ['Free hit', 'Run rate 10.67'] })
+    expect(anyBug(after(0, '9.6').match)).toMatchObject({ batters: [], notes: ['Target 130'] })
+    expect(anyBug(at())).toMatchObject({ notes: ['Harbour beat Northgate by 7 runs'] })
+    expect(anyBug(at(0))).toMatchObject({ score: '', notes: [] })
+  })
+  it('captions wickets, fifties, hat-tricks and new batters', () => {
+    const caption = (innings: number, over: string) => {
+      const { id, match } = after(innings, over)
+      return captionContent(match, { type: 'event', eventId: id })
+    }
+    expect(caption(0, '2.2')).toMatchObject({
+      title: 'Reyes',
+      number: 7,
+      detail: 'c Voss b Dunne',
+      result: '10 from 7',
+    })
+    expect(caption(0, '9.3')).toMatchObject({
+      title: 'Ito',
+      detail: '50 from 16 balls',
+      result: 'HAR 124–4',
+    })
+    expect(caption(1, '9.6')).toMatchObject({ title: 'Hart', detail: 'A hat-trick' })
+    expect(caption(0, '0.4')).toMatchObject({ title: 'Reyes', detail: 'Four' })
+    expect(caption(0, '0.1')).toBeNull()
+    const batter = events.find((e) => e.type === 'batter')!
+    expect(captionContent(at(), { type: 'event', eventId: batter.id })).toMatchObject({
+      title: 'Vale',
+      detail: 'In to bat for Harbour',
+    })
+  })
+  it('shows scorecards, and something sensible before anyone has played', () => {
+    expect(fullContent(at(), { type: 'batting', team: 'away' })).toMatchObject({
+      title: 'Northgate',
+      phase: '122–7 (10 overs)',
+      rows: { length: 8 },
+    })
+    expect(fullContent(at(), { type: 'bowling', team: 'home' })).toMatchObject({
+      rows: [
+        { name: 'Brandt', values: ['2', '0', '22', '0'] },
+        { name: 'Osei', values: ['2', '1', '7', '2'] },
+        { name: 'Tully', values: ['2', '0', '30', '0'] },
+        { name: 'Kone', values: ['2', '0', '33', '0'] },
+        { name: 'Hart', values: ['2', '0', '24', '4'] },
+      ],
+    })
+    expect(fullContent(at(0), { type: 'batting', team: 'home' })).toMatchObject({
+      rows: [],
+      empty: 'Yet to bat',
+    })
+    expect(fullContent(at(0), { type: 'score' })).toMatchObject({ rows: { length: 2 } })
+  })
+})
