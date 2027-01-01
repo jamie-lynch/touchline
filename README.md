@@ -1,6 +1,6 @@
 # Touchline
 
-Live match data for rugby union, rugby league, football, hockey, Gaelic football, hurling, basketball, tennis, show jumping and dressage. One person logs the match as it happens, and every graphic, stat, highlight timecode and report is worked out from that one log.
+Live match data for rugby union, rugby league, football, hockey, Gaelic football, hurling, basketball, cricket, tennis, show jumping and dressage. One person logs the match as it happens, and every graphic, stat, highlight timecode and report is worked out from that one log.
 
 **[Try the demo](https://touchline.jamielynch.co.uk)**. It runs entirely in your browser, with a finished match in every sport and one that plays itself.
 
@@ -30,6 +30,8 @@ The full plan is in [docs/plan.html](docs/plan.html). Open it in a browser.
 | Basketball      | 4 × 10, overtime, clock counts down  | Three-pointer 3, two-pointer 2, free throw 1               | Five fouls                      |
 
 Period length, substitutions, the longer suspension and the foul limit can be changed when setting up a match, because competitions differ. The rest is in `packages/core/src/sports.ts`. Basketball follows the FIBA rules of October 2026.
+
+Cricket is limited overs, from 1 to 50 a side. Every ball is logged, and the score, strike, overs, partnerships, bowling figures, free hits, target and result are worked out. It warns when a bowler has had a fifth of the overs, or when nobody could be out that way off a no-ball, wide or free hit. A tie can go to Super Overs. If it rains, you enter the overs and target the umpires give, because Touchline doesn't work out DLS targets. The rules follow the ICC's T20 playing conditions of 2026. First-class and other matches with two innings a side aren't covered.
 
 Tennis has no clock. It can be singles or doubles, one, three or five sets, with any of the usual endings to the last set, and with or without advantage at deuce.
 
@@ -67,6 +69,8 @@ Press a team (`F` home, `J` away), then an action, then a shirt number and `Ente
 `Ctrl Z` undoes the last entry, `Ctrl Shift Z` brings it back, and `Ctrl Enter` starts or ends a period. Select any entry in the log to correct it.
 
 In tennis, `F` or `J` says who won the point, and that is enough. To say more, press `W` for a winner, `E` for a forced error or `U` for an unforced one straight after. `A` is an ace, `D` a fault and `D` again a double fault. `V` then a side is a code penalty. If a point was given to the wrong side or missed, open it in the log, or the one before it, and every game and set after it is worked out again.
+
+In cricket, type a shirt number and `Enter` for each batter and bowler as Touchline asks. After that, a number from `0` to `6` logs a ball. Press `W` for a wide, `N` for a no-ball, `B` for byes or `L` for leg byes first, and `Enter` if nothing was run. A 4 or 6 counts as a boundary unless you press `R` first. `O` is out, then how. `S` swaps the strike if it has gone wrong. Retirements, rain and ending early are under one button.
 
 In show jumping, `N` brings in the next pair, `G` starts the clock and `F` stops it. Type the official time and `Enter` if it differs. For a fault, type the fence, then `D` for down, `R` for a refusal or `W` for water.
 

@@ -35,6 +35,7 @@ import {
   type Entry,
   type Result,
 } from './entry.ts'
+import { CricketDesk } from './CricketDesk.tsx'
 import { FieldDesk } from './FieldDesk.tsx'
 import { keepKeysFree, typing } from './keys.ts'
 import { go, href } from './router.ts'
@@ -45,6 +46,7 @@ export function Operate({ id }: { id: string }) {
   const { client, match } = useMatch(id)
   if (!match) return <Loading />
   if (match.shape === 'field') return <FieldDesk client={client} match={match} />
+  if (match.shape === 'cricket') return <CricketDesk client={client} match={match} />
   return match.shape === 'tennis' ? (
     <TennisDesk client={client} match={match} />
   ) : (

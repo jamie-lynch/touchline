@@ -133,3 +133,26 @@ export const voidOf = <E extends Logged>(
   inOrder(events).findLast(
     (e) => e.type === 'void' && (e as Logged as Correction).target === id && !voided.has(e.id),
   )
+
+/**
+ * Entries in the order they happened. One that was missed says which entry it came straight
+ * `after`, and goes there even if that one has been voided since.
+ */
+export function asPlayed<E extends Logged, F extends E>(
+  events: readonly E[],
+  facts: readonly F[],
+): F[] {
+  const order: string[] = []
+  const anchors = new Map<string, string>()
+  for (const e of inOrder(events)) {
+    const anchor = (e as { after?: string }).after
+    let at = anchor === undefined ? 0 : order.indexOf(anchor) + 1
+    if (!at) at = order.length
+    // Two entries added after the same one keep the order they were added in.
+    else while (anchors.get(order[at]!) === anchor) at++
+    order.splice(at, 0, e.id)
+    if (anchor) anchors.set(e.id, anchor)
+  }
+  const place = new Map(order.map((id, i) => [id, i]))
+  return facts.toSorted((a, b) => place.get(a.id)! - place.get(b.id)!)
+}

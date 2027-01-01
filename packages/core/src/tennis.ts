@@ -1,5 +1,5 @@
 import { z } from 'zod'
-import { inOrder, settle, type Issue } from './corrections.ts'
+import { asPlayed, settle, type Issue } from './corrections.ts'
 import { opponent, type BodyOf, type PerTeam, type Team } from './events.ts'
 import { zodMessages } from './messages.ts'
 import type { ClipSource, Shape } from './shape.ts'
@@ -313,21 +313,7 @@ export function standingPoints(events: readonly TennisEvent[]) {
     const parsed = tennisEventSchema.safeParse(merged)
     return parsed.success ? { event: parsed.data as TennisFact } : { errors: ['Fields do not fit'] }
   })
-  // A missed point goes where it was played, even if the entry before it has been voided.
-  const order: string[] = []
-  const anchors = new Map<string, string>()
-  for (const e of inOrder(events)) {
-    const anchor = e.type === 'point' ? e.after : undefined
-    let at = anchor === undefined ? 0 : order.indexOf(anchor) + 1
-    if (!at) at = order.length
-    // Two points added after the same entry keep the order they were added in.
-    else while (anchors.get(order[at]!) === anchor) at++
-    order.splice(at, 0, e.id)
-    if (anchor) anchors.set(e.id, anchor)
-  }
-  const place = new Map(order.map((id, i) => [id, i]))
-  const facts = settled.facts.toSorted((a, b) => place.get(a.id)! - place.get(b.id)!)
-  return { ...settled, facts }
+  return { ...settled, facts: asPlayed(events, settled.facts) }
 }
 
 export function deriveTennis(setup: TennisSetup, events: readonly TennisEvent[]): TennisState {

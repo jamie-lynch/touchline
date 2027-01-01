@@ -6,6 +6,7 @@ import {
   type LiveMessage,
   type Contest,
   type ContestEvent,
+  type CricketBody,
   type Derived,
   type DerivedOf,
   type EventBody,
@@ -20,7 +21,7 @@ import {
 /** Something to log. The client adds the time, and for a timed match the clock. */
 export interface Draft {
   id: string
-  body: EventBody | TennisBody | FieldBody
+  body: EventBody | TennisBody | CricketBody | FieldBody
   /**
    * For starting a period, which has its own place on the clock, and for entries added later,
    * which also need the real time they happened.

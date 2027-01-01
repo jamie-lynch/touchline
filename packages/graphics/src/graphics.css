@@ -466,6 +466,49 @@
 .tl-bar .tl-ride-number {
   min-width: 24px;
 }
+.tl-bar .tl-bat {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  white-space: nowrap;
+  background: var(--tl-ink);
+  color: #b9c6d6;
+  font-size: 30px;
+}
+.tl-bar .tl-bat i {
+  font-size: 22px;
+  font-style: normal;
+}
+.tl-bar .tl-bat b,
+.tl-bar .tl-facing {
+  color: var(--tl-paper);
+}
+.tl-bar .tl-facing {
+  box-shadow: inset 0 -5px #ffb287;
+}
+.tl-bar .tl-bowler {
+  border-left: 2px solid #ffffff40;
+}
+.tl-over i {
+  display: inline-block;
+  min-width: 26px;
+  margin-right: 6px;
+  text-align: center;
+  font-style: normal;
+}
+.tl-over i:last-child {
+  margin-right: 0;
+}
+.tl-over .tl-four,
+.tl-over .tl-w {
+  border-radius: 4px;
+  padding: 0 5px;
+  background: var(--tl-ink);
+  color: var(--tl-paper);
+}
+.tl-over .tl-w {
+  background: #c81e1e;
+}
 .tl-table {
   grid-template-rows: 130px auto;
 }
@@ -477,7 +520,7 @@
   padding: 0 48px;
   white-space: nowrap;
 }
-.tl-full.tl-table header b {
+.tl-full.tl-table header b:first-child:first-child {
   border: 0;
 }
 .tl-full.tl-table header em {

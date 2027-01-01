@@ -8,6 +8,7 @@ import {
   type FullContent,
 } from './content.ts'
 import { reveal, type Timing } from './layer.ts'
+import type { InningsBug } from './cricket.ts'
 import type { RideBug } from './field.ts'
 import type { RallyBug } from './tennis.ts'
 
@@ -50,6 +51,7 @@ const FLASH_MS = 3000
 
 function Bug({ content, timing, changed }: NonNullable<StageProps['bug']>) {
   if (content.kind === 'ride') return <RideBar content={content} timing={timing} />
+  if (content.kind === 'innings') return <InningsBar content={content} timing={timing} />
   return content.kind === 'rally' ? (
     <RallyBoard content={content} timing={timing} />
   ) : (
@@ -89,6 +91,46 @@ function RallyBoard({ content, timing }: { content: RallyBug; timing: Timing }) 
         })}
       </div>
       <div className="tl-notes">{content.note && <span>{content.note}</span>}</div>
+    </div>
+  )
+}
+
+/** The score, both batters and the bowler, with this over below. */
+function InningsBar({ content, timing }: { content: InningsBug; timing: Timing }) {
+  const { shortName, colour, score, overs, batters, bowler, balls, notes } = content
+  return (
+    <div className="tl-bug" style={wipe(reveal(timing))}>
+      <div className="tl-bar">
+        <span className="tl-team" style={onColour(colour)}>
+          {shortName}
+        </span>
+        {score && <span className="tl-points">{score}</span>}
+        {overs && <span className="tl-clock">{overs}</span>}
+        {batters.map((b) => (
+          <span key={b.name} className={b.facing ? 'tl-bat tl-facing' : 'tl-bat'}>
+            {b.name} <b>{b.runs}</b> <i>{b.balls}</i>
+          </span>
+        ))}
+        {bowler && (
+          <span className="tl-bat tl-bowler">
+            {bowler.name} <b>{bowler.figures}</b>
+          </span>
+        )}
+      </div>
+      <div className="tl-notes">
+        {notes.map((n) => (
+          <span key={n}>{n}</span>
+        ))}
+        {balls.length > 0 && (
+          <span className="tl-over">
+            {balls.map((b, i) => (
+              <i key={i} className={/W/.test(b) ? 'tl-w' : /^[46]$/.test(b) ? 'tl-four' : ''}>
+                {b === '.' ? '•' : b}
+              </i>
+            ))}
+          </span>
+        )}
+      </div>
     </div>
   )
 }
@@ -264,7 +306,10 @@ function Full({ content, timing }: NonNullable<StageProps['full']>) {
   }
   if (content.kind === 'table') {
     const { title, phase, colour, heads, rows, empty } = content
-    const columns = `130px minmax(0, 1fr) ${heads.map(() => 'minmax(190px, auto)').join(' ')}`
+    const width = heads.length > 2 ? 130 : 190
+    const columns = `130px minmax(0, 1fr) ${heads.map(() => `minmax(${width}px, auto)`).join(' ')}`
+    // A whole side batting is one row more than fits at the full size.
+    const row = Math.min(64, Math.floor(640 / Math.max(1, rows.length)))
     return (
       <div className="tl-full tl-table" style={wipe(frame)}>
         <header style={onColour(colour)}>
@@ -283,7 +328,7 @@ function Full({ content, timing }: NonNullable<StageProps['full']>) {
             </div>
           )}
           {rows.map((r, i) => (
-            <div key={i} className="tl-place" style={{ gridTemplateColumns: columns }}>
+            <div key={i} className="tl-place" style={{ gridTemplateColumns: columns, height: row }}>
               <b>{r.mark}</b>
               <span style={fit(`${r.name} ${r.detail}`, 40, 46)}>
                 {r.name} <i>{r.detail}</i>
