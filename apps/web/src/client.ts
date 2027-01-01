@@ -1,23 +1,36 @@
 import {
-  deriveMatch,
+  derive,
   newVideo,
   offAir,
   readClock,
   type LiveMessage,
-  type MatchEvent,
-  type MatchSetup,
-  type MatchState,
+  type Contest,
+  type ContestEvent,
+  type Derived,
+  type DerivedOf,
+  type EventBody,
   type OnAir,
-  type UnsavedEvent,
+  type ShapeId,
+  type TennisBody,
+  type Unsaved,
   type Video,
 } from '@touchline/core'
-import type { Draft } from './entry.ts'
 
-export interface Snapshot {
-  setup: MatchSetup
-  /** Saved events, then those still waiting, in order. */
-  events: MatchEvent[]
-  state: MatchState
+/** Something to log. The client adds the time, and for a timed match the clock. */
+export interface Draft {
+  id: string
+  body: EventBody | TennisBody
+  /**
+   * For starting a period, which has its own place on the clock, and for entries added later,
+   * which also need the real time they happened.
+   */
+  at?: { period?: string; clockMs?: number; time?: Date }
+}
+
+/** The match as it stands. Its events are the saved ones, then those still waiting. */
+export type Snapshot = Derived & Shared
+export type SnapshotOf<T extends ShapeId> = DerivedOf<T> & Shared
+interface Shared {
   air: OnAir
   video: Video
   /** False while a change to the video settings has yet to reach the server. */
@@ -46,7 +59,7 @@ export interface ClientOptions {
 
 interface Waiting {
   order: number
-  event: UnsavedEvent
+  event: Unsaved<ContestEvent>
 }
 
 /**
@@ -55,8 +68,8 @@ interface Waiting {
  */
 export class MatchClient {
   #o: Required<Omit<ClientOptions, 'storage'>> & Pick<ClientOptions, 'storage'>
-  #setup: MatchSetup | undefined
-  #saved = new Map<string, MatchEvent>()
+  #setup: Contest | undefined
+  #saved = new Map<string, ContestEvent>()
   #waiting: Waiting[]
   #refused: string[] = []
   #connected = false
@@ -112,15 +125,14 @@ export class MatchClient {
     for (const { id, body, at } of drafts) {
       if (!this.#snapshot) return
       const now = this.now()
-      const { clock } = this.#snapshot.state
+      const time = (at?.time ?? now).toISOString()
       const event = {
         ...body,
         id,
         matchId: this.#o.matchId,
-        at: (at?.time ?? now).toISOString(),
-        period: at ? at.period : clock.period,
-        clockMs: at ? at.clockMs : Math.floor(readClock(clock, now)),
-      } as UnsavedEvent
+        at: time,
+        ...this.#place(at, now),
+      } as Unsaved<ContestEvent>
       const order = Math.max(now.getTime(), (this.#waiting.at(-1)?.order ?? 0) + 1)
       const item = { order, event }
       this.#waiting.push(item)
@@ -129,6 +141,15 @@ export class MatchClient {
       this.#changed()
     }
     void this.#send()
+  }
+
+  /** Where the match clock is, for contests that have one. */
+  #place(at: Draft['at'], now: Date) {
+    if (this.#snapshot?.shape !== 'timed') return {}
+    const { clock } = this.#snapshot.state
+    return at?.period !== undefined
+      ? { period: at.period, clockMs: at.clockMs }
+      : { period: clock.period, clockMs: Math.floor(readClock(clock, now)) }
   }
 
   /** Changes the video settings. Shows at once, and keeps trying to save while the page is open. */
@@ -195,7 +216,7 @@ export class MatchClient {
     this.#o.storage?.removeItem(this.#prefix + id)
   }
 
-  #receive(event: MatchEvent) {
+  #receive(event: ContestEvent) {
     this.#saved.set(event.id, event)
     this.#settle(event.id)
   }
@@ -204,12 +225,12 @@ export class MatchClient {
     if (this.#setup) {
       const saved = [...this.#saved.values()].sort((a, b) => a.seq - b.seq)
       const last = saved.at(-1)?.seq ?? 0
-      const waiting = this.#waiting.map((w, i) => ({ ...w.event, seq: last + 1 + i }) as MatchEvent)
+      const waiting = this.#waiting.map(
+        (w, i) => ({ ...w.event, seq: last + 1 + i }) as ContestEvent,
+      )
       const events = [...saved, ...waiting]
       this.#snapshot = {
-        setup: this.#setup,
-        events,
-        state: deriveMatch(this.#setup, events),
+        ...derive(this.#setup, events),
         air: this.#air,
         video: this.#video,
         videoSaved: !this.#videoChanged && !this.#videoSending,

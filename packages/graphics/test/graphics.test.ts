@@ -1,16 +1,22 @@
 import { changeAir, deriveMatch, offAir, type MatchEvent, type Sport } from '@touchline/core'
-import { fixtures } from '@touchline/fixtures'
+import { timedFixtures } from '@touchline/fixtures'
 import { describe, expect, it } from 'vitest'
-import { bugContent, captionContent, fullContent, textOn } from '../src/content.ts'
+import { captionContent, fullContent, textOn, timedBug as bugContent } from '../src/content.ts'
 import { advance, IN_MS, OUT_MS, reveal, settled, still, type Layer } from '../src/layer.ts'
 
 const MIN = 60_000
 /** The match as it stood after the last entry that passes the test, at a clock reading. */
 function at(sport: Sport['id'], until: (e: MatchEvent) => boolean, clockMs?: number) {
-  const { setup, events } = fixtures[sport]
+  const { setup, events } = timedFixtures[sport]
   const sofar = events.slice(0, events.findIndex(until) + 1)
   const state = deriveMatch(setup, sofar)
-  return { setup, state, clockMs: clockMs ?? state.clock.readingMs }
+  return {
+    shape: 'timed' as const,
+    setup,
+    events: sofar,
+    state,
+    clockMs: clockMs ?? state.clock.readingMs,
+  }
 }
 const is =
   (type: string, period: string, extra: object = {}) =>

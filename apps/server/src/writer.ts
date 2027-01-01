@@ -1,6 +1,6 @@
 import Anthropic from '@anthropic-ai/sdk'
 import { betaZodOutputFormat } from '@anthropic-ai/sdk/helpers/beta/zod'
-import { reportFacts, type MatchEvent, type MatchSetup, type Story } from '@touchline/core'
+import { reportFacts, type ContestEvent, type Contest, type Story } from '@touchline/core'
 import { z } from 'zod'
 
 const story = z.object({
@@ -32,7 +32,7 @@ export class Writer {
     })
   }
 
-  async write(setup: MatchSetup, events: readonly MatchEvent[]): Promise<Story> {
+  async write(setup: Contest, events: readonly ContestEvent[]): Promise<Story> {
     const facts = reportFacts(setup, events)
     try {
       const reply = await this.#claude.beta.messages.parse({

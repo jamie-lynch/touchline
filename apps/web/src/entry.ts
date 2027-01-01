@@ -13,6 +13,7 @@ import {
   type MatchState,
   type Team,
 } from '@touchline/core'
+import type { Draft } from './client.ts'
 
 /** Where the operator is in the team, action, shirt number sequence. */
 export type Entry =
@@ -23,16 +24,6 @@ export type Entry =
   | { step: 'sub'; team: Team; off?: number; digits: string }
 
 export const idle: Entry = { step: 'idle' }
-
-export interface Draft {
-  id: string
-  body: EventBody
-  /**
-   * For starting a period, which has its own place on the clock, and for entries added later,
-   * which also need the real time they happened.
-   */
-  at?: { period: string; clockMs: number; time?: Date }
-}
 
 export interface Context {
   setup: MatchSetup
@@ -193,7 +184,7 @@ export function undo(ctx: Context): Result & { undone?: string } {
 }
 
 export function restore(ctx: Context, id: string): Draft[] {
-  const target = voidOf(sportOf(ctx.setup), ctx.events, id)
+  const target = voidOf(ctx.events, ctx.state.voided, id)
   return target ? [{ id: ctx.newId(), body: { type: 'void', target: target.id } }] : []
 }
 

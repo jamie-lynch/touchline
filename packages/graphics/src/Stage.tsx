@@ -1,7 +1,14 @@
 import { shirt, type Team } from '@touchline/core'
-import type { CSSProperties } from 'react'
-import { textOn, type BugContent, type CaptionContent, type FullContent } from './content.ts'
+import { Fragment, type CSSProperties } from 'react'
+import {
+  textOn,
+  type BugContent,
+  type CaptionContent,
+  type ClockBug,
+  type FullContent,
+} from './content.ts'
 import { reveal, type Timing } from './layer.ts'
+import type { RallyBug } from './tennis.ts'
 
 export const STAGE = { width: 1920, height: 1080 }
 
@@ -41,6 +48,58 @@ const fit = (text: string, size: number, chars: number): CSSProperties => ({
 const FLASH_MS = 3000
 
 function Bug({ content, timing, changed }: NonNullable<StageProps['bug']>) {
+  return content.kind === 'rally' ? (
+    <RallyBoard content={content} timing={timing} />
+  ) : (
+    <ClockBar content={content} timing={timing} changed={changed} />
+  )
+}
+
+/** Both sides, one above the other, with a column for each set. */
+function RallyBoard({ content, timing }: { content: RallyBug; timing: Timing }) {
+  const count = content.rows.home.sets.length
+  return (
+    <div className="tl-bug" style={wipe(reveal(timing))}>
+      <div
+        className="tl-rally"
+        style={{
+          gridTemplateColumns: `auto repeat(${count}, 62px) ${content.rows.home.points && '92px'}`,
+        }}
+      >
+        {teams.map((t) => {
+          const { name, colour, serving, sets, points } = content.rows[t]
+          return (
+            <Fragment key={t}>
+              <span className="tl-who">
+                <i style={{ background: colour }} />
+                <b>{name}</b>
+                <u className={serving ? 'tl-serving' : ''} />
+              </span>
+              {sets.map((s, i) => (
+                <span key={i} className={s.won ? 'tl-won' : i === count - 1 ? 'tl-games' : ''}>
+                  {s.games}
+                  {s.tiebreak && <sup>{s.tiebreak}</sup>}
+                </span>
+              ))}
+              {points && <span className="tl-points">{points}</span>}
+            </Fragment>
+          )
+        })}
+      </div>
+      <div className="tl-notes">{content.note && <span>{content.note}</span>}</div>
+    </div>
+  )
+}
+
+function ClockBar({
+  content,
+  timing,
+  changed,
+}: {
+  content: ClockBug
+  timing: Timing
+  changed: NonNullable<StageProps['bug']>['changed']
+}) {
   const { home, away } = content.teams
   const score = (t: Team) => {
     const age = changed?.[t]
@@ -152,6 +211,31 @@ function Full({ content, timing }: NonNullable<StageProps['full']>) {
             </p>
           )}
         </div>
+      </div>
+    )
+  }
+  if (content.kind === 'sets') {
+    const { rows, phase, length } = content
+    const count = rows.home.sets.length
+    return (
+      <div className="tl-full tl-sets" style={wipe(frame)}>
+        <div style={{ gridTemplateColumns: `minmax(0, 1fr) repeat(${count}, 150px)` }}>
+          {teams.map((t) => (
+            <Fragment key={t}>
+              <b style={onColour(rows[t].colour)}>
+                <span style={fit(rows[t].name, 84, count > 3 ? 14 : 20)}>{rows[t].name}</span>
+                {rows[t].won && <em>Winner</em>}
+              </b>
+              {rows[t].sets.map((s, i) => (
+                <strong key={i} className={s.won ? 'tl-won' : ''}>
+                  {s.games}
+                  {s.tiebreak && <sup>{s.tiebreak}</sup>}
+                </strong>
+              ))}
+            </Fragment>
+          ))}
+        </div>
+        <p style={inner}>{[phase, length].filter(Boolean).join(', ')}</p>
       </div>
     )
   }

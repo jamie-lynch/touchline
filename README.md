@@ -1,6 +1,6 @@
 # Touchline
 
-Live match data for rugby union, rugby league, football, hockey, Gaelic football, hurling and basketball. One person logs the match as it happens, and every graphic, stat, highlight timecode and report is worked out from that one log.
+Live match data for rugby union, rugby league, football, hockey, Gaelic football, hurling, basketball and tennis. One person logs the match as it happens, and every graphic, stat, highlight timecode and report is worked out from that one log.
 
 **[Try the demo](https://touchline.jamielynch.co.uk)**. It runs entirely in your browser, with a finished match in every sport and one that plays itself.
 
@@ -31,6 +31,8 @@ The full plan is in [docs/plan.html](docs/plan.html). Open it in a browser.
 
 Period length, substitutions, the longer suspension and the foul limit can be changed when setting up a match, because competitions differ. The rest is in `packages/core/src/sports.ts`. Basketball follows the FIBA rules of October 2026.
 
+Tennis has no clock. It can be singles or doubles, one, three or five sets, with any of the usual endings to the last set, and with or without advantage at deuce.
+
 ## Run it
 
 With Docker, on your own machine or in a Claude cloud session:
@@ -56,6 +58,8 @@ To work on the screens, keep `npm start` running and use `npm run dev` alongside
 Press a team (`F` home, `J` away), then an action, then a shirt number and `Enter`. The score counts as soon as the action is pressed. Every key is shown on screen, and everything can be clicked too.
 
 `Ctrl Z` undoes the last entry, `Ctrl Shift Z` brings it back, and `Ctrl Enter` starts or ends a period. Select any entry in the log to correct it.
+
+In tennis, `F` or `J` says who won the point, and that is enough. To say more, press `W` for a winner, `E` for a forced error or `U` for an unforced one straight after. `A` is an ace, `D` a fault and `D` again a double fault. `V` then a side is a code penalty. If a point was given to the wrong side or missed, open it in the log, or the one before it, and every game and set after it is worked out again.
 
 If the connection drops, keep going. Entries wait in the browser and are sent when it returns.
 
@@ -142,7 +146,9 @@ npm run e2e:demo             # builds it and tests it as a visitor would use it
 
 ## How it works
 
-The log of events is the only thing stored. `deriveMatch(setup, events)` rebuilds everything else from it: score, stats, players on the pitch, possession and timeline. Mistakes are fixed by adding an `amend` or `void` event, never by editing or deleting. Anything unusual, such as too many subs, gives a warning but still counts.
+Sports come in shapes. Seven sports are _timed_: two teams, a clock and a score that adds up. Tennis is its own shape, where the log says who won each point. A shape is one object in `packages/core` that says how to read, derive, describe, caption, clip and report its matches. The server, the video tools and the report checker only use that object, so they don't know which sport they have.
+
+The log of events is the only thing stored. `derive(setup, events)` rebuilds everything else from it: score, stats, players on the pitch, possession, timeline, games and sets. Mistakes are fixed by adding an `amend` or `void` event, never by editing or deleting. Anything unusual, such as too many subs, gives a warning but still counts.
 
 ## Licence
 

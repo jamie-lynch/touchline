@@ -1,14 +1,7 @@
-import {
-  deriveMatch,
-  newVideo,
-  offAir,
-  type EventBody,
-  type LiveMessage,
-  type MatchEvent,
-} from '@touchline/core'
-import { fixtures } from '@touchline/fixtures'
+import { deriveMatch, newVideo, offAir, type LiveMessage, type MatchEvent } from '@touchline/core'
+import { timedFixtures } from '@touchline/fixtures'
 import { describe, expect, it } from 'vitest'
-import { MatchClient, type Socket } from '../src/client.ts'
+import { MatchClient, type Draft, type Socket } from '../src/client.ts'
 import { idle, periodSteps, pick, press, restore, undo, type Entry } from '../src/entry.ts'
 import { parseSquad, squadText } from '../src/squad.ts'
 
@@ -18,8 +11,8 @@ class Operator {
   entry: Entry = idle
   message: string | undefined
   setup
-  constructor(sport: keyof typeof fixtures = 'rugby') {
-    this.setup = fixtures[sport].setup
+  constructor(sport: keyof typeof timedFixtures = 'rugby') {
+    this.setup = timedFixtures[sport].setup
   }
   get state() {
     return deriveMatch(this.setup, this.events)
@@ -28,7 +21,7 @@ class Operator {
     let n = this.events.length
     return { setup: this.setup, state: this.state, events: this.events, newId: () => `e${++n}` }
   }
-  add(id: string, body: EventBody, at?: { period: string; clockMs: number }) {
+  add(id: string, body: Draft['body'], at?: Draft['at']) {
     const { period, readingMs } = this.state.clock
     this.events.push({
       period,
@@ -182,7 +175,7 @@ describe('squad lists', () => {
     ])
   })
   it('round-trips', () => {
-    const { squad } = fixtures.rugby.setup.teams.home
+    const { squad } = timedFixtures.rugby.setup.teams.home
     expect(parseSquad(squadText(squad))).toEqual(squad)
   })
 })
@@ -221,7 +214,7 @@ class FakeServer {
           this.sockets.add(socket)
           this.tell(socket, {
             type: 'sync',
-            setup: fixtures.rugby.setup,
+            setup: timedFixtures.rugby.setup,
             events: this.events,
             air: offAir,
             video: this.video,
@@ -286,7 +279,7 @@ describe('saving', () => {
     server.mode = 'up'
     await expect.poll(() => c.snapshot()!.waiting).toBe(0)
     expect(server.events).toHaveLength(2)
-    expect(c.snapshot()!.state.score.home).toBe(5)
+    expect(c.snapshot()!.state.score).toMatchObject({ home: 5 })
     c.close()
   })
 
@@ -300,7 +293,7 @@ describe('saving', () => {
     server.mode = 'up'
     const after = server.client()
     await expect.poll(() => server.events.length).toBe(2)
-    await expect.poll(() => after.snapshot()?.state.score.home).toBe(5)
+    await expect.poll(() => after.snapshot()?.state.score).toMatchObject({ home: 5 })
     after.close()
   })
 

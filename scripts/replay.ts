@@ -1,18 +1,11 @@
 import { parseArgs } from 'node:util'
 import {
-  applyCorrections,
-  cardRows,
-  deriveMatch,
-  describeEvent,
-  formatClock,
-  formatMinute,
-  headlineScore,
-  possessionShare,
-  resultText,
-  sportOf,
-  sports,
-  type Sport,
-  type MatchEvent,
+  newVideo,
+  shapeOf,
+  videoLog,
+  writeReport,
+  type Contest,
+  type ContestEvent,
 } from '@touchline/core'
 import { asLive, fixtures } from '@touchline/fixtures'
 
@@ -26,31 +19,29 @@ const { positionals, values } = parseArgs({
 })
 const name = positionals[0]
 const speed = Number(values.speed)
-const isSport = (n = ''): n is Sport['id'] => Object.hasOwn(sports, n)
+const isSport = (n = ''): n is Contest['sport'] => Object.hasOwn(fixtures, n)
 if (!isSport(name) || !(speed > 0)) {
   console.error(
-    `Usage: npm run replay -- ${Object.keys(sports).join('|')} [--server http://localhost:8080] [--speed 60 | --finished]`,
+    `Usage: npm run replay -- ${Object.keys(fixtures).join('|')} [--server http://localhost:8080] [--speed 60 | --finished]`,
   )
   process.exit(1)
 }
 const { setup, events } = fixtures[name]
-const sport = sportOf(setup)
-const { home, away } = setup.teams
+const shape = shapeOf(setup)
 
-function describe(e: MatchEvent): string | undefined {
+function describe(e: ContestEvent): string | undefined {
   if (e.type === 'void' || e.type === 'amend') {
-    const target = events.find((t) => t.id === e.target)!
+    const target = (events as ContestEvent[]).find((t) => t.id === e.target)!
     if (e.type === 'void') return `Voided: ${describe(target)}`
-    const after = applyCorrections(sport, events.slice(0, events.indexOf(e) + 1))
-    const now = after.facts.find((f) => f.id === e.target)
+    const after = shape.standing(setup, events.slice(0, events.findIndex((x) => x.id === e.id) + 1))
+    const now = after.find((f) => f.id === e.target)
     return `Corrected: ${describe(target)} -> ${now && describe(now)}`
   }
   if (['tally', 'possession', 'clock', 'clockSet', 'highlight'].includes(e.type)) return
-  const team = 'team' in e && e.team ? `${setup.teams[e.team].shortName}  ` : ''
-  return team + describeEvent(setup, e)
+  return shape.describe(setup, e)
 }
 
-console.log(`${home.name} v ${away.name}, ${sport.name}\n`)
+console.log(`${shape.title(setup)}, ${shape.sportName(setup)}\n`)
 
 /** With --server, plays the match into a running Touchline instead of just printing it. */
 const post = async (path: string, body: unknown) => {
@@ -82,22 +73,13 @@ for (const [i, e] of events.entries()) {
   }
   const text = describe(e)
   if (!text) continue
-  const standing = deriveMatch(setup, events.slice(0, i + 1))
-  const minute = formatMinute(sport, e.period, e.clockMs)
+  const sofar = events.slice(0, i + 1)
+  const row = videoLog(setup, sofar, newVideo).find((r) => r.event.id === e.id)
+  const time = e.at.slice(11, 19)
   console.log(
-    `${formatClock(e.clockMs).padStart(6)} ${minute.padStart(7)}  ${resultText(sport, standing).padStart(12)}  ${text}`,
+    `${time} ${(row?.when ?? '').padStart(7)}  ${(row?.result ?? '').padStart(14)}  ${text}`,
   )
 }
 
-const final = deriveMatch(setup, events)
-const row = (label: string, h: number | string, a: number | string) =>
-  console.log(`${String(h).padStart(5)}  ${label.padEnd(20)} ${a}`)
-console.log(`\n${headlineScore(setup, final)}`)
-if (final.shootout)
-  console.log(`Penalties: ${final.shootout.home.scored}-${final.shootout.away.scored}`)
-console.log()
-const share = possessionShare(final)
-if (share) row('Possession', `${share.home}%`, `${share.away}%`)
-for (const s of final.stats) row(s.label, s.values.home, s.values.away)
-for (const c of cardRows(sport, final)) row(c.label, c.values.home, c.values.away)
-for (const w of final.warnings) console.log(`Warning: ${w.message}`)
+console.log(`\n${writeReport(setup, events)}`)
+for (const w of shape.derive(setup, events).warnings) console.log(`Warning: ${w.message}`)

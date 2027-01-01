@@ -1,10 +1,7 @@
 import { z } from 'zod'
-import { applyCorrections } from './corrections.ts'
-import { describeEvent } from './describe.ts'
-import type { MatchEvent } from './events.ts'
-import { formatMinute } from './format.ts'
 import { captionCue, fullCue, type Cue } from './graphics.ts'
-import { sportOf, type MatchSetup } from './match.ts'
+import type { Contest, ContestEvent } from './shape.ts'
+import { shapeOf } from './shapes.ts'
 
 /** mov is ProRes 4444, for editing. webm is VP9, for the web. All have a transparent background. */
 export const exportFormats = ['png', 'mov', 'webm'] as const
@@ -37,41 +34,27 @@ export interface ExportList {
 }
 
 /** What to call a graphic in a list, or null if its entry is voided or never existed. */
-export function cueLabel(
-  setup: MatchSetup,
-  events: readonly MatchEvent[],
-  cue: Cue,
-): string | null {
-  switch (cue.type) {
-    case 'score':
-      return 'Score and scorers'
-    case 'stats':
-      return 'Match stats'
-    case 'timeline':
-      return 'Timeline'
-    case 'lineup':
-      return `${setup.teams[cue.team].name} line-up`
-    case 'name':
-      return cue.name
-    case 'event': {
-      const sport = sportOf(setup)
-      const e = applyCorrections(sport, events).facts.find((f) => f.id === cue.eventId)
-      if (!e || (e.type !== 'score' && e.type !== 'card' && e.type !== 'foul' && e.type !== 'sub'))
-        return null
-      return `${formatMinute(sport, e.period, e.clockMs)} ${describeEvent(setup, e)}`
-    }
+export function cueLabel(setup: Contest, events: readonly ContestEvent[], cue: Cue): string | null {
+  if (cue.type === 'name') return cue.name
+  const shape = shapeOf(setup)
+  if (cue.type === 'event') {
+    const choices = shape.captions(setup, shape.derive(setup, events))
+    const found = choices.find((c) => c.id === cue.eventId)
+    return found ? `${found.when} ${found.what}` : null
   }
+  const full = shape.fulls(setup).find((f) => JSON.stringify(f.cue) === JSON.stringify(cue))
+  return full?.label ?? null
 }
 
 /** A tidy file name, such as harbour-northgate-2027-01-16-clips.csv. */
 export function fileName(
-  setup: MatchSetup,
-  events: readonly MatchEvent[],
+  setup: Contest,
+  events: readonly ContestEvent[],
   what: string,
   extension: string,
 ): string {
-  const { home, away } = setup.teams
-  const name = [home.name, away.name, events[0]?.at.slice(0, 10), what]
+  const title = shapeOf(setup).title(setup).replace(' v ', ' ')
+  const name = [title, events[0]?.at.slice(0, 10), what]
     .filter(Boolean)
     .join('-')
     .toLowerCase()

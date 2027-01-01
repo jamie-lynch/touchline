@@ -1,25 +1,23 @@
 import {
   airChange,
   changeAir,
-  eventErrors,
-  matchEventSchema,
-  newMatchSchema,
+  readContest,
   savedReport,
-  settingsOf,
-  sportOf,
+  shapeOf,
   videoSchema,
+  zodMessages,
   type LiveMessage,
-  type MatchEvent,
-  type MatchSetup,
+  type Contest,
+  type ContestEvent,
   type OnAir,
   type SavedReport,
-  type UnsavedEvent,
+  type Unsaved,
   type Video,
 } from '@touchline/core'
 import type { z } from 'zod'
 
 export interface MatchSummary {
-  setup: MatchSetup
+  setup: Contest
   createdAt: string
   entries: number
 }
@@ -28,12 +26,12 @@ export interface MatchSummary {
 export interface MatchStore {
   /** Newest first. */
   list(): MatchSummary[]
-  setup(id: string): MatchSetup | undefined
-  create(setup: MatchSetup): void
-  update(setup: MatchSetup): void
-  events(matchId: string): MatchEvent[]
+  setup(id: string): Contest | undefined
+  create(setup: Contest): void
+  update(setup: Contest): void
+  events(matchId: string): ContestEvent[]
   /** Adds an event, or returns the stored copy if this one was sent before. */
-  append(event: UnsavedEvent): { event: MatchEvent; added: boolean }
+  append(event: Unsaved<ContestEvent>): { event: ContestEvent; added: boolean }
   onAir(matchId: string): OnAir
   setOnAir(matchId: string, air: OnAir): void
   video(matchId: string): Video
@@ -49,9 +47,7 @@ export interface Reply {
 }
 const ok = (body: unknown, status = 200): Reply => ({ status, body })
 const refuse = (status: number, ...errors: string[]): Reply => ({ status, body: { errors } })
-const invalid = (error: z.ZodError) => refuse(400, ...messages(error))
-const messages = (error: z.ZodError) =>
-  error.issues.map((i) => (i.path.length ? `${i.path.join('.')}: ${i.message}` : i.message))
+const invalid = (error: z.ZodError) => refuse(400, ...zodMessages(error))
 
 /**
  * The API, apart from how requests arrive. It runs behind a web server, and inside the page in
@@ -117,45 +113,41 @@ export class MatchService {
   }
 
   #create(body: unknown): Reply {
-    const parsed = newMatchSchema.safeParse(body)
+    const parsed = readContest(body)
     if (!parsed.success) return invalid(parsed.error)
-    const setup = { ...parsed.data, id: crypto.randomUUID() }
+    const setup = { ...parsed.data, id: crypto.randomUUID() } as Contest
     this.#store.create(setup)
     return ok(setup, 201)
   }
 
-  #update(current: MatchSetup, body: unknown): Reply {
-    const parsed = newMatchSchema.safeParse(body)
+  #update(current: Contest, body: unknown): Reply {
+    const parsed = readContest(body)
     if (!parsed.success) return invalid(parsed.error)
-    if (parsed.data.sport !== current.sport && this.#store.events(current.id).length > 0)
-      return refuse(409, 'The sport is fixed once a match has entries')
-    // Later periods start where earlier ones finish, so a new length would move their entries.
-    if (
-      settingsOf(parsed.data).periodMs !== settingsOf(current).periodMs &&
-      this.#store.events(current.id).length > 0
-    )
-      return refuse(409, 'The length of each period is fixed once a match has entries')
-    const setup = { ...parsed.data, id: current.id }
+    const setup = { ...parsed.data, id: current.id } as Contest
+    if (this.#store.events(current.id).length > 0) {
+      if (setup.sport !== current.sport)
+        return refuse(409, 'The sport is fixed once a match has entries')
+      const fixed = shapeOf(current).fixed(current, setup)
+      if (fixed) return refuse(409, fixed)
+    }
     this.#store.update(setup)
     this.#broadcast(setup.id, { type: 'setup', setup })
     return ok(setup)
   }
 
-  #log(setup: MatchSetup, body: unknown): Reply {
+  #log(setup: Contest, body: unknown): Reply {
     if (typeof body !== 'object' || body === null) return refuse(400, 'Send an event')
     // seq is ours to assign, so any value sent is ignored.
-    const parsed = matchEventSchema.safeParse({ ...body, matchId: setup.id, seq: 0 })
-    if (!parsed.success) return invalid(parsed.error)
-    const errors = eventErrors(sportOf(setup), parsed.data)
-    if (errors.length > 0) return refuse(400, ...errors)
-    const { seq: _, ...unsaved } = parsed.data
-    const { event, added } = this.#store.append(unsaved as UnsavedEvent)
+    const read = shapeOf(setup).read(setup, { ...body, matchId: setup.id, seq: 0 })
+    if ('errors' in read) return refuse(400, ...read.errors)
+    const { seq: _, ...unsaved } = read.event
+    const { event, added } = this.#store.append(unsaved as Unsaved<ContestEvent>)
     if (added) this.#broadcast(setup.id, { type: 'event', event })
     return ok(event, added ? 201 : 200)
   }
 
   /** Takes a graphic on or off air. */
-  #changeAir(setup: MatchSetup, body: unknown): Reply {
+  #changeAir(setup: Contest, body: unknown): Reply {
     const parsed = airChange.safeParse(body)
     if (!parsed.success) return invalid(parsed.error)
     const air = changeAir(this.#getAir(setup.id), parsed.data, new Date())
@@ -164,7 +156,7 @@ export class MatchService {
   }
 
   /** Sync marks and clip choices, replaced as a whole. */
-  #changeVideo(setup: MatchSetup, body: unknown): Reply {
+  #changeVideo(setup: Contest, body: unknown): Reply {
     const parsed = videoSchema.safeParse(body)
     if (!parsed.success) return invalid(parsed.error)
     this.#store.setVideo(setup.id, parsed.data)
@@ -173,7 +165,7 @@ export class MatchService {
   }
 
   /** An edited report, or null to go back to the one written from the log. */
-  #changeReport(setup: MatchSetup, body: unknown): Reply {
+  #changeReport(setup: Contest, body: unknown): Reply {
     const parsed = savedReport.nullable().safeParse(body)
     if (!parsed.success) return invalid(parsed.error)
     this.#store.setReport(setup.id, parsed.data)

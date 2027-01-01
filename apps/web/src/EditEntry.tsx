@@ -11,8 +11,7 @@ import {
   type Team,
 } from '@touchline/core'
 import { useEffect, useRef, useState } from 'react'
-import type { Snapshot } from './client.ts'
-import type { Draft } from './entry.ts'
+import type { Draft, SnapshotOf } from './client.ts'
 import { newId } from './useMatch.ts'
 
 type Changes = Extract<MatchEvent, { type: 'amend' }>['changes']
@@ -25,7 +24,7 @@ export function EditEntry({
   onLog,
   onRestore,
 }: {
-  match: Snapshot
+  match: SnapshotOf<'timed'>
   id: string
   onClose: () => void
   onLog: (drafts: Draft[]) => void

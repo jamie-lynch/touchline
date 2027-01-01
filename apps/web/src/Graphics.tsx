@@ -1,13 +1,6 @@
-import {
-  captionCue,
-  describeEvent,
-  formatMinute,
-  sportOf,
-  type AirChange,
-  type Cue,
-} from '@touchline/core'
-import { captionContent } from '@touchline/graphics'
-import { useEffect, useRef, useState } from 'react'
+import { captionCue, shapeOf, sportOf, type AirChange, type Cue } from '@touchline/core'
+import { Loading } from './Loading.tsx'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { isDemo } from './backend.ts'
 import type { MatchClient, Snapshot } from './client.ts'
 import { keepKeysFree, typing } from './keys.ts'
@@ -17,16 +10,7 @@ import { useMatch, useNow } from './useMatch.ts'
 
 export function Graphics({ id }: { id: string }) {
   const { client, match } = useMatch(id, true)
-  if (!match)
-    return (
-      <main className="page">
-        <h1>Loading match</h1>
-        <p>
-          If this takes more than a moment, check that the server is running and the link is right.
-        </p>
-        <button onClick={() => go('/')}>All matches</button>
-      </main>
-    )
+  if (!match) return <Loading />
   return <Panel client={client} match={match} />
 }
 
@@ -40,7 +24,8 @@ const same = (a: Cue | undefined, b: Cue | undefined) => JSON.stringify(a) === J
 
 function Panel({ client, match }: { client: MatchClient; match: Snapshot }) {
   const { setup, state, air } = match
-  const sport = sportOf(setup)
+  const shape = shapeOf(setup)
+  const captions = useMemo(() => shape.captions(setup, state), [shape, setup, state])
   const now = useNow(client)
   const [preview, setPreview] = useState<Preview>()
   const [timed, setTimed] = useState(true)
@@ -50,23 +35,24 @@ function Panel({ client, match }: { client: MatchClient; match: Snapshot }) {
   const [error, setError] = useState('')
 
   // Line up a caption for each new score, card or sub, unless something was chosen by hand.
-  const seen = useRef(new Set(state.timeline.map((t) => t.event.id)))
+  const seen = useRef(new Set(captions.map((c) => c.id)))
   useEffect(() => {
-    const fresh = state.timeline.filter((t) => !seen.current.has(t.event.id))
-    for (const t of fresh) seen.current.add(t.event.id)
-    // An ordinary foul isn't worth a caption unless it is asked for.
-    const worth = fresh.filter((t) => t.event.type !== 'foul' || t.fouledOut)
-    const latest = worth.toSorted((a, b) => a.event.seq - b.event.seq).at(-1)
+    const fresh = captions.filter((c) => !seen.current.has(c.id))
+    for (const c of fresh) seen.current.add(c.id)
+    const latest = fresh
+      .filter((c) => c.worth)
+      .toSorted((a, b) => a.seq - b.seq)
+      .at(-1)
     if (latest)
       setPreview((p) =>
-        p && !p.auto ? p : { auto: true, cue: { type: 'event', eventId: latest.event.id } },
+        p && !p.auto ? p : { auto: true, cue: { type: 'event', eventId: latest.id } },
       )
-  }, [state.timeline])
+  }, [captions])
 
   // Drop a lined-up caption if its entry is voided.
-  const m = { setup, state, clockMs: 0 }
+  const chosen = preview?.cue
   const cue =
-    preview?.cue.type === 'event' && !captionContent(m, preview.cue) ? undefined : preview?.cue
+    chosen?.type === 'event' && !captions.some((c) => c.id === chosen.eventId) ? undefined : chosen
 
   const send = async (change: AirChange) => {
     setError('')
@@ -95,13 +81,7 @@ function Panel({ client, match }: { client: MatchClient; match: Snapshot }) {
     if (air.full) await send({ slot: 'full', cue: null })
   }
   const choose = (next: Cue) => setPreview({ cue: next, auto: false })
-  const fulls: { key: string; label: string; cue: Cue }[] = [
-    { key: 'S', label: 'Score and scorers', cue: { type: 'score' } },
-    { key: 'D', label: 'Match stats', cue: { type: 'stats' } },
-    { key: 'T', label: 'Timeline', cue: { type: 'timeline' } },
-    { key: 'F', label: `${setup.teams.home.name} line-up`, cue: { type: 'lineup', team: 'home' } },
-    { key: 'J', label: `${setup.teams.away.name} line-up`, cue: { type: 'lineup', team: 'away' } },
-  ]
+  const fulls = shape.fulls(setup)
 
   const handler = useRef<(e: KeyboardEvent) => void>(undefined)
   handler.current = (e) => {
@@ -134,17 +114,15 @@ function Panel({ client, match }: { client: MatchClient; match: Snapshot }) {
   const left = air.caption?.until
     ? Math.max(0, Math.ceil((Date.parse(air.caption.until) - now.getTime()) / 1000))
     : undefined
-  const events = state.timeline
-    .toSorted((a, b) => b.event.seq - a.event.seq)
-    .map(({ event }) => ({ event, cue: { type: 'event', eventId: event.id } as const }))
+  const events = captions
+    .toSorted((a, b) => b.seq - a.seq)
+    .map((c) => ({ ...c, cue: { type: 'event', eventId: c.id } as const }))
   const output = href(`/match/${setup.id}/output`)
   const busy = air.caption !== null || air.full !== null
   return (
     <div className="control" onMouseDown={keepKeysFree}>
       <header>
-        <h1>
-          {setup.teams.home.name} v {setup.teams.away.name}
-        </h1>
+        <h1>{shape.title(setup)}</h1>
         <span role="status" className={match.connected ? '' : 'bad'}>
           {match.connected ? 'Connected' : 'Not connected'}
         </span>
@@ -207,19 +185,24 @@ function Panel({ client, match }: { client: MatchClient; match: Snapshot }) {
           seconds
         </div>
         <ol className="cues">
-          {events.map(({ event, cue: c }) => (
-            <li key={event.id}>
+          {events.map(({ id, when, what, colour, cue: c }) => (
+            <li key={id}>
               <button aria-pressed={same(c, cue)} onClick={() => choose(c)}>
-                <span>{formatMinute(sport, event.period, event.clockMs)}</span>
-                <i style={{ background: setup.teams[event.team].colour }} />
-                {describeEvent(setup, event)}
+                <span>{when}</span>
+                <i style={{ background: colour }} />
+                {what}
               </button>
             </li>
           ))}
         </ol>
         {events.length === 0 && (
           <p>
-            Scores, {sport.fouls ? 'fouls' : 'cards'} and substitutions appear here as they happen.
+            {match.shape === 'tennis'
+              ? 'Breaks of serve and sets'
+              : sportOf(match.setup).fouls
+                ? 'Scores, fouls and substitutions'
+                : 'Scores, cards and substitutions'}{' '}
+            appear here as they happen.
           </p>
         )}
       </section>

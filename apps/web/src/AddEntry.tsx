@@ -9,8 +9,7 @@ import {
   type Team,
 } from '@touchline/core'
 import { useEffect, useRef, useState } from 'react'
-import type { Snapshot } from './client.ts'
-import type { Draft } from './entry.ts'
+import type { Draft, SnapshotOf } from './client.ts'
 import { newId } from './useMatch.ts'
 
 /** Logs something that was missed at the time, in its proper place in the match. */
@@ -20,7 +19,7 @@ export function AddEntry({
   onClose,
   onLog,
 }: {
-  match: Snapshot
+  match: SnapshotOf<'timed'>
   now: () => Date
   onClose: () => void
   onLog: (drafts: Draft[]) => void
